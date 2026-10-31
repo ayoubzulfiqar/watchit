@@ -12,40 +12,8 @@ class HistoryRepository {
     val historyFlow: StateFlow<List<WatchHistory>> = _historyFlow.asStateFlow()
 
     init {
-        // Seed initial history entries for testing Continue Watching rail
-        val now = 1730370000000L
-        _historyFlow.value = listOf(
-            WatchHistory(
-                id = "hist_1",
-                siteId = "youtube",
-                siteName = "YouTube",
-                videoTitle = "Kotlin Multiplatform in 2026",
-                videoUrl = "https://m.youtube.com/watch?v=dQw4w9WgXcQ",
-                timestamp = now - (25 * 60 * 1000L), // 25m ago
-                faviconUrl = "https://www.google.com/s2/favicons?domain=youtube.com&sz=128",
-                watchProgress = 0.65f
-            ),
-            WatchHistory(
-                id = "hist_2",
-                siteId = "animex",
-                siteName = "AnimeX",
-                videoTitle = "Jujutsu Kaisen Season 3 - Episode 4",
-                videoUrl = "https://animex.one/watch/jjk-s3-ep4",
-                timestamp = now - (3 * 3600 * 1000L), // 3h ago
-                faviconUrl = "https://www.google.com/s2/favicons?domain=animex.one&sz=128",
-                watchProgress = 0.82f
-            ),
-            WatchHistory(
-                id = "hist_3",
-                siteId = "tiktok",
-                siteName = "TikTok",
-                videoTitle = "Trending Anime Edits & Animations",
-                videoUrl = "https://www.tiktok.com/@anime/video/12345",
-                timestamp = now - (18 * 3600 * 1000L), // 18h ago
-                faviconUrl = "https://www.google.com/s2/favicons?domain=tiktok.com&sz=128",
-                watchProgress = 0.30f
-            )
-        )
+        // Seed initial history entries; starts empty for a clean slate
+        _historyFlow.value = emptyList()
     }
 
     fun getRecentHistory(limit: Int = 10): List<WatchHistory> {

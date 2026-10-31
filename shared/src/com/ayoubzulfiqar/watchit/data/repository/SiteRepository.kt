@@ -1,6 +1,7 @@
 package com.ayoubzulfiqar.watchit.data.repository
 
 import com.ayoubzulfiqar.watchit.data.catalog.DefaultCatalog
+import com.ayoubzulfiqar.watchit.data.parser.SiteJsonParser
 import com.ayoubzulfiqar.watchit.domain.model.SiteCategory
 import com.ayoubzulfiqar.watchit.domain.model.SiteConfig
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -10,15 +11,26 @@ import kotlinx.coroutines.flow.update
 
 class SiteRepository {
 
-    private val customSites = mutableListOf<SiteConfig>()
-    private val favoriteIds = mutableSetOf<String>("youtube", "tiktok", "twitch", "animex", "hianime", "aniwave")
+    companion object {
+        private val customSites = mutableListOf<SiteConfig>()
+        private val favoriteIds = mutableSetOf<String>()
 
-    private val _sitesFlow = MutableStateFlow<List<SiteConfig>>(emptyList())
-    val sitesFlow: StateFlow<List<SiteConfig>> = _sitesFlow.asStateFlow()
+        private val _sitesFlow = MutableStateFlow<List<SiteConfig>>(emptyList())
+        val sitesFlow: StateFlow<List<SiteConfig>> = _sitesFlow.asStateFlow()
 
-    init {
-        refreshSites()
+        init {
+            refreshSites()
+        }
+
+        private fun refreshSites() {
+            val all = (customSites + DefaultCatalog.sites).map { site ->
+                site.copy(isFavorite = favoriteIds.contains(site.id))
+            }
+            _sitesFlow.update { all }
+        }
     }
+
+    val sitesFlow: StateFlow<List<SiteConfig>> = Companion.sitesFlow
 
     fun getAllSites(): List<SiteConfig> {
         return _sitesFlow.value
@@ -79,10 +91,27 @@ class SiteRepository {
         refreshSites()
     }
 
-    private fun refreshSites() {
-        val all = (customSites + DefaultCatalog.sites).map { site ->
-            site.copy(isFavorite = favoriteIds.contains(site.id))
+    fun clearAllCustomSites() {
+        customSites.clear()
+        favoriteIds.clear()
+        refreshSites()
+    }
+
+    fun importJson(jsonString: String): Result<Int> {
+        val result = SiteJsonParser.parseSites(jsonString)
+        return result.map { parsedList ->
+            var count = 0
+            for (site in parsedList) {
+                customSites.removeAll { it.id == site.id || it.url == site.url }
+                customSites.add(site)
+                count++
+            }
+            refreshSites()
+            count
         }
-        _sitesFlow.update { all }
+    }
+
+    fun exportJson(): String {
+        return SiteJsonParser.serializeSites(getAllSites())
     }
 }

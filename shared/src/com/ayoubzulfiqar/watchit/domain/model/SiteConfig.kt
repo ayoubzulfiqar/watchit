@@ -23,11 +23,11 @@ enum class UserAgentType {
 @Immutable
 @Serializable
 data class SiteConfig(
-    val id: String,
-    val name: String,
-    val url: String,
+    val id: String = "",
+    val name: String = "",
+    val url: String = "",
     val domain: String = extractDomain(url),
-    val category: SiteCategory = SiteCategory.STREAMING,
+    val category: SiteCategory = SiteCategory.CUSTOM,
     val logoUrl: String = "",
     val hideSelectors: List<String> = emptyList(),
     val safeCdnDomains: List<String> = emptyList(),
@@ -52,42 +52,29 @@ data class SiteConfig(
     val fullClutterCss: String
         get() {
             val allSelectors = globalHideSelectors + hideSelectors
-            val rules = allSelectors.joinToString("\n") { "$it { display: none !important; }" }
-            val sandbox = """
-                *:not(input):not(textarea):not([contenteditable="true"]) {
-                  -webkit-touch-callout: none !important;
-                  -webkit-user-select: none !important;
-                  user-select: none !important;
-                  -webkit-tap-highlight-color: transparent !important;
-                }
-                input, textarea, [contenteditable="true"] {
-                  -webkit-user-select: auto !important;
-                  user-select: auto !important;
-                }
-            """.trimIndent()
-            return "$rules\n$sandbox"
+            val hideRules = if (allSelectors.isNotEmpty()) {
+                allSelectors.joinToString("\n") { "$it { display: none !important; }" }
+            } else ""
+            return listOf(hideRules, customCss).filter { it.isNotBlank() }.joinToString("\n")
         }
 
     companion object {
         val globalHideSelectors = listOf(
-            "header",
-            "#header",
-            ".header",
-            "footer",
-            "#footer",
-            ".footer",
-            "[class*=\"banner\" i]",
-            "[id*=\"banner\" i]",
-            "[class*=\"popup\" i]",
-            "[id*=\"popup\" i]",
-            "[class*=\"modal\" i]",
-            "[class*=\"chat\" i]",
-            "[id*=\"chat\" i]",
-            "[class*=\"cookie\" i]",
-            "[id*=\"cookie\" i]",
-            "[class*=\"ads\" i]",
-            "[id*=\"ads\" i]",
-            "[class*=\"advert\" i]"
+            "[class*=\"ad-banner\" i]",
+            "[id*=\"ad-banner\" i]",
+            "[class*=\"ad-container\" i]",
+            "[id*=\"ad-container\" i]",
+            "[class*=\"ad-wrapper\" i]",
+            "[class*=\"ad-box\" i]",
+            "[class*=\"cookie-banner\" i]",
+            "[id*=\"cookie-banner\" i]",
+            "[class*=\"cookie-notice\" i]",
+            "[id*=\"cookie-notice\" i]",
+            "[class*=\"advertisement\" i]",
+            "[id*=\"advertisement\" i]",
+            "[class*=\"floating-ad\" i]",
+            "[id*=\"floating-ad\" i]",
+            "ins.adsbygoogle"
         )
 
         fun extractDomain(rawUrl: String): String {

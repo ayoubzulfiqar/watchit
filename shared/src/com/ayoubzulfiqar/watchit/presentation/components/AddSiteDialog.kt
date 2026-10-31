@@ -16,12 +16,14 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import com.ayoubzulfiqar.watchit.domain.model.SiteCategory
 import com.ayoubzulfiqar.watchit.domain.model.SiteConfig
+import com.ayoubzulfiqar.watchit.presentation.theme.CyberIcons
 import com.ayoubzulfiqar.watchit.presentation.theme.WatchItTheme
 
 @Composable
 fun AddSiteDialog(
     onDismiss: () -> Unit,
-    onAdd: (SiteConfig) -> Unit
+    onAdd: (SiteConfig) -> Unit,
+    onOpenJsonDialog: (() -> Unit)? = null
 ) {
     val theme = WatchItTheme.colors
     var name by remember { mutableStateOf("") }
@@ -103,42 +105,72 @@ fun AddSiteDialog(
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End,
+                    horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    TextButton(onClick = onDismiss) {
-                        Text("Cancel", color = theme.textSecondary)
-                    }
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Button(
-                        onClick = {
-                            if (name.isNotBlank() && url.isNotBlank()) {
-                                val cleanUrl = if (url.startsWith("http://") || url.startsWith("https://")) {
-                                    url.trim()
-                                } else {
-                                    "https://${url.trim()}"
-                                }
-                                val domain = SiteConfig.extractDomain(cleanUrl)
-                                val site = SiteConfig(
-                                    id = "custom_${cleanUrl.hashCode()}",
-                                    name = name.trim(),
-                                    url = cleanUrl,
-                                    domain = domain,
-                                    category = selectedCategory,
-                                    isAdBlockEnabled = adBlockEnabled,
-                                    isCustom = true
-                                )
-                                onAdd(site)
+                    if (onOpenJsonDialog != null) {
+                        TextButton(
+                            onClick = {
                                 onDismiss()
-                            }
-                        },
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = theme.primary,
-                            contentColor = if (theme.isDark) Color.Black else Color.White
-                        ),
-                        shape = RoundedCornerShape(10.dp)
-                    ) {
-                        Text("Add Site", fontWeight = FontWeight.Bold)
+                                onOpenJsonDialog()
+                            },
+                            contentPadding = PaddingValues(horizontal = 4.dp)
+                        ) {
+                            Icon(
+                                imageVector = CyberIcons.Code,
+                                contentDescription = null,
+                                tint = theme.primary,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = "JSON Catalog",
+                                color = theme.primary,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    } else {
+                        Spacer(modifier = Modifier.width(1.dp))
+                    }
+
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        TextButton(onClick = onDismiss) {
+                            Text("Cancel", color = theme.textSecondary)
+                        }
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Button(
+                            onClick = {
+                                val trimmedName = name.trim()
+                                val trimmedUrl = url.trim()
+                                if (trimmedName.isNotBlank() && trimmedUrl.isNotBlank()) {
+                                    val cleanUrl = if (trimmedUrl.startsWith("http://", ignoreCase = true) || trimmedUrl.startsWith("https://", ignoreCase = true)) {
+                                        trimmedUrl
+                                    } else {
+                                        "https://$trimmedUrl"
+                                    }
+                                    val domain = SiteConfig.extractDomain(cleanUrl)
+                                    val site = SiteConfig(
+                                        id = "custom_${cleanUrl.hashCode()}",
+                                        name = trimmedName,
+                                        url = cleanUrl,
+                                        domain = domain,
+                                        category = selectedCategory,
+                                        isAdBlockEnabled = adBlockEnabled,
+                                        isCustom = true
+                                    )
+                                    onAdd(site)
+                                    onDismiss()
+                                }
+                            },
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = theme.primary,
+                                contentColor = if (theme.isDark) Color.Black else Color.White
+                            ),
+                            shape = RoundedCornerShape(10.dp)
+                        ) {
+                            Text("Add Site", fontWeight = FontWeight.Bold)
+                        }
                     }
                 }
             }

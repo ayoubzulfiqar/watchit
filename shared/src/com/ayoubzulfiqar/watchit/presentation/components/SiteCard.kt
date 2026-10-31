@@ -27,6 +27,7 @@ fun SiteCard(
     site: SiteConfig,
     onOpen: () -> Unit,
     onToggleFavorite: () -> Unit,
+    onDelete: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val themeColors = WatchItTheme.colors
@@ -56,7 +57,7 @@ fun SiteCard(
             .padding(10.dp),
         verticalArrangement = Arrangement.SpaceBetween
     ) {
-        // Header Row: Avatar + Favorite Icon
+        // Header Row: Avatar + Favorite Icon & Optional Delete
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -79,17 +80,36 @@ fun SiteCard(
                 )
             }
 
-            // Favorite Toggle
-            IconButton(
-                onClick = onToggleFavorite,
-                modifier = Modifier.size(28.dp)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(2.dp)
             ) {
-                Icon(
-                    imageVector = CyberIcons.Star,
-                    contentDescription = "Favorite",
-                    tint = if (site.isFavorite) themeColors.accentAmber else themeColors.textMuted.copy(alpha = 0.35f),
-                    modifier = Modifier.size(16.dp)
-                )
+                if (site.isCustom && onDelete != null) {
+                    IconButton(
+                        onClick = onDelete,
+                        modifier = Modifier.size(28.dp)
+                    ) {
+                        Icon(
+                            imageVector = CyberIcons.Delete,
+                            contentDescription = "Delete Site",
+                            tint = themeColors.accentPink.copy(alpha = 0.8f),
+                            modifier = Modifier.size(15.dp)
+                        )
+                    }
+                }
+
+                // Favorite Toggle
+                IconButton(
+                    onClick = onToggleFavorite,
+                    modifier = Modifier.size(28.dp)
+                ) {
+                    Icon(
+                        imageVector = CyberIcons.Star,
+                        contentDescription = "Favorite",
+                        tint = if (site.isFavorite) themeColors.accentAmber else themeColors.textMuted.copy(alpha = 0.35f),
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
             }
         }
 
