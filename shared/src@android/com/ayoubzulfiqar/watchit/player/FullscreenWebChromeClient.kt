@@ -70,4 +70,6 @@ class FullscreenWebChromeClient(
 
         onFullscreenChanged(false)
     }
+
+    fun isFullscreen(): Boolean = customView != null
 }

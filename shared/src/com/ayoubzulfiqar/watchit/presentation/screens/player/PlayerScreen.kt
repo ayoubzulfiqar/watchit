@@ -20,6 +20,7 @@ import com.ayoubzulfiqar.watchit.data.repository.SiteRepository
 import com.ayoubzulfiqar.watchit.player.PlatformWebPlayer
 import com.ayoubzulfiqar.watchit.player.WebPlayerController
 import com.ayoubzulfiqar.watchit.presentation.components.FloatingControlBar
+import com.ayoubzulfiqar.watchit.presentation.components.PlatformBackHandler
 import com.ayoubzulfiqar.watchit.presentation.components.ShieldStatsModal
 import com.ayoubzulfiqar.watchit.presentation.theme.CyberBackground
 import com.ayoubzulfiqar.watchit.presentation.theme.CyberCyan
@@ -48,13 +49,21 @@ data class PlayerScreen(
         var currentUrl by remember { mutableStateOf(initialUrl ?: site?.url ?: "") }
         var currentTitle by remember { mutableStateOf(site?.name ?: "WatchIt Player") }
 
+        // Intercept hardware/gesture Back key: go back in WebView history if possible!
+        PlatformBackHandler(enabled = true) {
+            val handled = controller?.goBack() == true
+            if (!handled) {
+                navigator.pop()
+            }
+        }
+
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .background(CyberBackground)
         ) {
             if (site != null) {
-                // Main Embedded Player
+                // Main Embedded Player fills the entire screen
                 PlatformWebPlayer(
                     site = site,
                     initialUrl = initialUrl ?: site.url,
@@ -87,12 +96,14 @@ data class PlayerScreen(
                     controllerRef = { controller = it }
                 )
 
-                // Top Glowing Progress Bar
+                // Top Glowing Progress Bar with statusBarsPadding
                 AnimatedVisibility(
                     visible = progress in 1..99,
                     enter = fadeIn(),
                     exit = fadeOut(),
-                    modifier = Modifier.align(Alignment.TopCenter)
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .statusBarsPadding()
                 ) {
                     LinearProgressIndicator(
                         progress = progress / 100f,
@@ -104,21 +115,29 @@ data class PlayerScreen(
                     )
                 }
 
-                // Floating Controls Overlay (Docked Bottom Center)
+                // Floating Controls Overlay (Docked safely ABOVE the Android system navigation bar)
                 FloatingControlBar(
                     canGoBack = canGoBack,
                     canGoForward = canGoForward,
                     isDesktopMode = isDesktopMode,
+                    isImmersiveMode = controller?.isImmersiveMode() == true,
                     blockedCount = blockedCount,
-                    onBack = { controller?.goBack() },
+                    onBack = {
+                        val handled = controller?.goBack() == true
+                        if (!handled) {
+                            navigator.pop()
+                        }
+                    },
                     onForward = { controller?.goForward() },
                     onReload = { controller?.reload() },
                     onToggleDesktop = { isDesktopMode = !isDesktopMode },
+                    onToggleImmersive = { controller?.toggleImmersiveMode() },
                     onShowShieldStats = { showShieldStats = true },
                     onClose = { navigator.pop() },
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
-                        .padding(bottom = 24.dp)
+                        .navigationBarsPadding() // Crucial: lifts floating controls above system navigation buttons!
+                        .padding(bottom = 16.dp)
                 )
 
                 // Shield Stats Modal
@@ -131,7 +150,9 @@ data class PlayerScreen(
                 }
             } else {
                 Box(
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .statusBarsPadding(),
                     contentAlignment = Alignment.Center
                 ) {
                     Text("Error: Website configuration not found.", color = CyberCyan, fontSize = 16.sp)

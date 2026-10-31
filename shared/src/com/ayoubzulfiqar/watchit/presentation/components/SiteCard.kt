@@ -1,14 +1,15 @@
 package com.ayoubzulfiqar.watchit.presentation.components
 
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.*
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -21,34 +22,38 @@ import com.ayoubzulfiqar.watchit.domain.model.SiteCategory
 import com.ayoubzulfiqar.watchit.domain.model.SiteConfig
 import com.ayoubzulfiqar.watchit.presentation.theme.*
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun SiteCard(
     site: SiteConfig,
     onOpen: () -> Unit,
     onToggleFavorite: () -> Unit,
-    onLongClick: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
-    Card(
+    val initials = remember(site.name) {
+        site.name.take(2).uppercase()
+    }
+
+    val categoryColor = remember(site.category) {
+        when (site.category) {
+            SiteCategory.VIDEO_SOCIAL -> CyberCyan
+            SiteCategory.ANIME -> CyberPurple
+            SiteCategory.CUSTOM -> CyberGreen
+            else -> CyberTextSecondary
+        }
+    }
+
+    Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(138.dp)
-            .clip(RoundedCornerShape(16.dp))
-            .border(1.dp, CyberBorder, RoundedCornerShape(16.dp))
-            .combinedClickable(
-                onClick = onOpen,
-                onLongClick = onLongClick
-            ),
-        colors = CardDefaults.cardColors(
-            containerColor = CyberSurface
-        ),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+            .height(130.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(CyberSurface)
+            .border(1.dp, CyberBorder, RoundedCornerShape(14.dp))
+            .clickable(onClick = onOpen)
+            .padding(12.dp)
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(12.dp),
+            modifier = Modifier.fillMaxSize(),
             verticalArrangement = Arrangement.SpaceBetween
         ) {
             // Header Row: Avatar + Favorite Icon
@@ -57,19 +62,19 @@ fun SiteCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                // Monogram Avatar / Favicon Container
+                // Monogram Avatar Container
                 Box(
                     modifier = Modifier
-                        .size(38.dp)
+                        .size(36.dp)
                         .clip(RoundedCornerShape(10.dp))
                         .background(CyberSurfaceHigh)
                         .border(1.dp, CyberBorderSubtle, RoundedCornerShape(10.dp)),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = site.name.take(2).uppercase(),
+                        text = initials,
                         color = CyberCyan,
-                        fontSize = 14.sp,
+                        fontSize = 13.sp,
                         fontWeight = FontWeight.Bold
                     )
                 }
@@ -83,7 +88,7 @@ fun SiteCard(
                         imageVector = CyberIcons.Star,
                         contentDescription = "Favorite",
                         tint = if (site.isFavorite) CyberAmber else CyberTextMuted.copy(alpha = 0.35f),
-                        modifier = Modifier.size(20.dp)
+                        modifier = Modifier.size(18.dp)
                     )
                 }
             }
@@ -93,7 +98,7 @@ fun SiteCard(
                 Text(
                     text = site.name,
                     color = CyberTextPrimary,
-                    fontSize = 15.sp,
+                    fontSize = 14.sp,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -115,13 +120,6 @@ fun SiteCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 // Category Chip
-                val categoryColor = when (site.category) {
-                    SiteCategory.VIDEO_SOCIAL -> CyberCyan
-                    SiteCategory.ANIME -> CyberPurple
-                    SiteCategory.CUSTOM -> CyberGreen
-                    else -> CyberTextSecondary
-                }
-
                 Text(
                     text = site.category.name.lowercase().replace("_", "/"),
                     color = categoryColor,
@@ -136,7 +134,7 @@ fun SiteCard(
                 if (site.isAdBlockEnabled) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(2.dp)
+                        horizontalArrangement = Arrangement.spacedBy(3.dp)
                     ) {
                         Icon(
                             imageVector = CyberIcons.Shield,

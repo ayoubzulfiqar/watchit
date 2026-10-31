@@ -11,6 +11,7 @@ import android.webkit.WebView
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
 import com.ayoubzulfiqar.watchit.domain.model.SiteConfig
 
@@ -30,12 +31,14 @@ const val MOBILE_USER_AGENT =
 
 class WatchItJsBridge(
     private val onUrlChanged: (String) -> Unit,
-    private val onTitleChanged: (String) -> Unit
+    private val onTitleChanged: (String) -> Unit,
+    private val onSpaNavigated: () -> Unit = {}
 ) {
     @JavascriptInterface
     fun onUrlChange(url: String, title: String) {
         if (url.isNotBlank()) onUrlChanged(url)
         if (title.isNotBlank()) onTitleChanged(title)
+        onSpaNavigated()
     }
 }
 
@@ -54,17 +57,50 @@ actual fun PlatformWebPlayer(
     canGoForwardState: (Boolean) -> Unit,
     controllerRef: (WebPlayerController) -> Unit
 ) {
-    var webViewInstance by remember { mutableStateOf<WebView?>(null) }
-    var blockedCount by remember { mutableIntStateOf(0) }
+    val context = LocalContext.current
+    val activity = remember(context) { context.findActivity() }
 
-    val controller = remember(webViewInstance) {
+    var webViewInstance by remember { mutableStateOf<WebView?>(null) }
+    var chromeClientInstance by remember { mutableStateOf<FullscreenWebChromeClient?>(null) }
+    var blockedCount by remember { mutableIntStateOf(0) }
+    var isImmersive by remember { mutableStateOf(false) }
+
+    DisposableEffect(activity) {
+        onDispose {
+            activity?.window?.decorView?.systemUiVisibility = View.SYSTEM_UI_FLAG_VISIBLE
+        }
+    }
+
+    val controller = remember(webViewInstance, chromeClientInstance, activity, isImmersive) {
         object : WebPlayerController {
-            override fun goBack() {
-                webViewInstance?.let { if (it.canGoBack()) it.goBack() }
+            override fun canGoBack(): Boolean {
+                return (chromeClientInstance?.isFullscreen() == true) || (webViewInstance?.canGoBack() == true)
             }
 
-            override fun goForward() {
-                webViewInstance?.let { if (it.canGoForward()) it.goForward() }
+            override fun goBack(): Boolean {
+                if (chromeClientInstance?.isFullscreen() == true) {
+                    chromeClientInstance?.onHideCustomView()
+                    return true
+                }
+                val wv = webViewInstance ?: return false
+                if (wv.canGoBack()) {
+                    wv.goBack()
+                    return true
+                }
+                return false
+            }
+
+            override fun canGoForward(): Boolean {
+                return webViewInstance?.canGoForward() == true
+            }
+
+            override fun goForward(): Boolean {
+                val wv = webViewInstance ?: return false
+                if (wv.canGoForward()) {
+                    wv.goForward()
+                    return true
+                }
+                return false
             }
 
             override fun reload() {
@@ -74,6 +110,39 @@ actual fun PlatformWebPlayer(
             override fun loadUrl(url: String) {
                 webViewInstance?.loadUrl(url)
             }
+
+            override fun isFullscreen(): Boolean {
+                return chromeClientInstance?.isFullscreen() == true
+            }
+
+            override fun exitFullscreen(): Boolean {
+                return if (chromeClientInstance?.isFullscreen() == true) {
+                    chromeClientInstance?.onHideCustomView()
+                    true
+                } else false
+            }
+
+            override fun toggleImmersiveMode(): Boolean {
+                val act = activity ?: return false
+                val next = !isImmersive
+                isImmersive = next
+                val decor = act.window.decorView
+                if (next) {
+                    decor.systemUiVisibility = (
+                        View.SYSTEM_UI_FLAG_FULLSCREEN
+                            or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                            or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+                            or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                            or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+                            or View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                    )
+                } else {
+                    decor.systemUiVisibility = View.SYSTEM_UI_FLAG_VISIBLE
+                }
+                return next
+            }
+
+            override fun isImmersiveMode(): Boolean = isImmersive
         }
     }
 
@@ -91,8 +160,8 @@ actual fun PlatformWebPlayer(
 
     AndroidView(
         modifier = modifier.fillMaxSize(),
-        factory = { context ->
-            WebView(context).apply {
+        factory = { ctx ->
+            WebView(ctx).apply {
                 webViewInstance = this
                 setLayerType(View.LAYER_TYPE_HARDWARE, null)
                 keepScreenOn = true // Wakelock during playback
@@ -100,7 +169,6 @@ actual fun PlatformWebPlayer(
                 settings.apply {
                     javaScriptEnabled = true
                     domStorageEnabled = true
-                    databaseEnabled = true
                     mediaPlaybackRequiresUserGesture = false
                     mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
                     cacheMode = WebSettings.LOAD_DEFAULT
@@ -111,15 +179,22 @@ actual fun PlatformWebPlayer(
 
                 val bridge = WatchItJsBridge(
                     onUrlChanged = onUrlChanged,
-                    onTitleChanged = onTitleChanged
+                    onTitleChanged = onTitleChanged,
+                    onSpaNavigated = {
+                        post {
+                            canGoBackState(canGoBack())
+                            canGoForwardState(canGoForward())
+                        }
+                    }
                 )
                 addJavascriptInterface(bridge, "WatchItBridge")
 
-                val activity = context.findActivity()
-                webChromeClient = FullscreenWebChromeClient(
+                val chromeClient = FullscreenWebChromeClient(
                     activity = activity,
                     onProgressChangedCallback = onProgressChanged
                 )
+                chromeClientInstance = chromeClient
+                webChromeClient = chromeClient
 
                 webViewClient = ShieldWebViewClient(
                     site = site,

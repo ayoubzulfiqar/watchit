@@ -335,5 +335,101 @@ object CyberIcons {
         }.build()
     }
 
+    val Fullscreen: ImageVector by lazy {
+        ImageVector.Builder(
+            name = "Fullscreen",
+            defaultWidth = 24.dp,
+            defaultHeight = 24.dp,
+            viewportWidth = 24f,
+            viewportHeight = 24f
+        ).apply {
+            path(
+                fill = SolidColor(Color.White),
+                pathFillType = PathFillType.NonZero
+            ) {
+                moveTo(7f, 14f)
+                horizontalLineTo(5f)
+                verticalLineToRelative(5f)
+                horizontalLineToRelative(5f)
+                verticalLineToRelative(-2f)
+                horizontalLineTo(7f)
+                verticalLineToRelative(-3f)
+                close()
+                moveTo(5f, 10f)
+                horizontalLineToRelative(2f)
+                verticalLineTo(7f)
+                horizontalLineToRelative(3f)
+                verticalLineTo(5f)
+                horizontalLineTo(5f)
+                verticalLineToRelative(5f)
+                close()
+                moveTo(19f, 14f)
+                horizontalLineToRelative(-2f)
+                verticalLineToRelative(3f)
+                horizontalLineToRelative(-3f)
+                verticalLineToRelative(2f)
+                horizontalLineToRelative(5f)
+                verticalLineToRelative(-5f)
+                close()
+                moveTo(17f, 7f)
+                horizontalLineToRelative(-3f)
+                verticalLineTo(5f)
+                horizontalLineToRelative(5f)
+                verticalLineToRelative(5f)
+                horizontalLineToRelative(-2f)
+                verticalLineTo(7f)
+                close()
+            }
+        }.build()
+    }
+
+    val FullscreenExit: ImageVector by lazy {
+        ImageVector.Builder(
+            name = "FullscreenExit",
+            defaultWidth = 24.dp,
+            defaultHeight = 24.dp,
+            viewportWidth = 24f,
+            viewportHeight = 24f
+        ).apply {
+            path(
+                fill = SolidColor(Color.White),
+                pathFillType = PathFillType.NonZero
+            ) {
+                moveTo(5f, 16f)
+                horizontalLineToRelative(3f)
+                verticalLineToRelative(3f)
+                horizontalLineToRelative(2f)
+                verticalLineToRelative(-5f)
+                horizontalLineTo(5f)
+                verticalLineToRelative(2f)
+                close()
+                moveTo(8f, 8f)
+                horizontalLineTo(5f)
+                verticalLineToRelative(2f)
+                horizontalLineToRelative(5f)
+                verticalLineTo(5f)
+                horizontalLineTo(8f)
+                verticalLineToRelative(3f)
+                close()
+                moveTo(14f, 19f)
+                horizontalLineToRelative(2f)
+                verticalLineToRelative(-3f)
+                horizontalLineToRelative(3f)
+                verticalLineToRelative(-2f)
+                horizontalLineToRelative(-5f)
+                verticalLineToRelative(5f)
+                close()
+                moveTo(16f, 8f)
+                verticalLineTo(5f)
+                horizontalLineToRelative(-2f)
+                verticalLineToRelative(5f)
+                horizontalLineToRelative(5f)
+                verticalLineTo(8f)
+                horizontalLineToRelative(-3f)
+                close()
+            }
+        }.build()
+    }
+
     val Close: ImageVector = Clear
 }

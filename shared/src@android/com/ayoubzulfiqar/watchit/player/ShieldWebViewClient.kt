@@ -76,6 +76,13 @@ class ShieldWebViewClient(
         return super.shouldInterceptRequest(view, request)
     }
 
+    override fun doUpdateVisitedHistory(view: WebView?, url: String?, isReload: Boolean) {
+        super.doUpdateVisitedHistory(view, url, isReload)
+        view?.let {
+            onNavStateChanged(it.canGoBack(), it.canGoForward())
+        }
+    }
+
     override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
         super.onPageStarted(view, url, favicon)
         if (url != null) {
@@ -142,6 +149,20 @@ class ShieldWebViewClient(
                 })();
             """.trimIndent()
             webView.evaluateJavascript(spaHookJs, null)
+        }
+    }
+
+    override fun onReceivedError(
+        view: WebView?,
+        request: WebResourceRequest?,
+        error: android.webkit.WebResourceError?
+    ) {
+        super.onReceivedError(view, request, error)
+        if (request?.isForMainFrame == true) {
+            val desc = error?.description?.toString() ?: ""
+            if (desc.contains("ERR_CACHE_MISS", ignoreCase = true)) {
+                view?.reload()
+            }
         }
     }
 }

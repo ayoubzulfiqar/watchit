@@ -1,6 +1,7 @@
 *.iml
 .kotlin
 build/
+.idea/
 .DS_Store
 captures
 **/module.xcodeproj/*

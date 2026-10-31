@@ -1,25 +1,20 @@
 package com.ayoubzulfiqar.watchit.presentation.screens.home
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import com.ayoubzulfiqar.watchit.presentation.theme.CyberIcons
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import cafe.adriel.voyager.core.screen.Screen
-import cafe.adriel.voyager.koin.getScreenModel
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import com.ayoubzulfiqar.watchit.data.repository.HistoryRepository
@@ -41,7 +36,6 @@ class HomeScreen : Screen {
     override fun Content() {
         val navigator = LocalNavigator.currentOrThrow
 
-        // Direct instantiation / Koin fallback
         val siteRepository = remember { SiteRepository() }
         val historyRepository = remember { HistoryRepository() }
 
@@ -52,8 +46,11 @@ class HomeScreen : Screen {
         var selectedCategory by remember { mutableStateOf(SiteCategory.ALL) }
         var showAddDialog by remember { mutableStateOf(false) }
 
-        val filteredSites = remember(searchQuery, selectedCategory, sites) {
-            siteRepository.searchSites(searchQuery, selectedCategory)
+        // Highly optimized memoized filtering
+        val filteredSites by remember(searchQuery, selectedCategory, sites) {
+            derivedStateOf {
+                siteRepository.searchSites(searchQuery, selectedCategory)
+            }
         }
 
         Scaffold(
@@ -81,7 +78,6 @@ class HomeScreen : Screen {
                         }
                     },
                     actions = {
-                        // Add Custom Site Button
                         IconButton(onClick = { showAddDialog = true }) {
                             Icon(
                                 imageVector = CyberIcons.Add,
@@ -90,7 +86,6 @@ class HomeScreen : Screen {
                             )
                         }
 
-                        // History Button with Badge
                         BadgedBox(
                             badge = {
                                 if (history.isNotEmpty()) {
@@ -118,7 +113,8 @@ class HomeScreen : Screen {
                     )
                 )
             },
-            containerColor = CyberBackground
+            containerColor = CyberBackground,
+            modifier = Modifier.navigationBarsPadding() // Protects bottom content from system navigation buttons
         ) { padding ->
             Column(
                 modifier = Modifier
@@ -200,7 +196,7 @@ class HomeScreen : Screen {
                     )
                 }
 
-                // Sites Responsive Grid
+                // Sites Responsive Grid (Optimized with keys and contentTypes)
                 if (filteredSites.isEmpty()) {
                     Box(
                         modifier = Modifier
@@ -216,13 +212,17 @@ class HomeScreen : Screen {
                     }
                 } else {
                     LazyVerticalGrid(
-                        columns = GridCells.Adaptive(minSize = 150.dp),
-                        contentPadding = PaddingValues(16.dp),
+                        columns = GridCells.Adaptive(minSize = 145.dp),
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                         modifier = Modifier.fillMaxSize()
                     ) {
-                        items(filteredSites, key = { it.id }) { site ->
+                        items(
+                            items = filteredSites,
+                            key = { it.id },
+                            contentType = { "site_card" }
+                        ) { site ->
                             SiteCard(
                                 site = site,
                                 onOpen = {
@@ -230,11 +230,6 @@ class HomeScreen : Screen {
                                 },
                                 onToggleFavorite = {
                                     siteRepository.toggleFavorite(site.id)
-                                },
-                                onLongClick = {
-                                    if (site.isCustom) {
-                                        siteRepository.deleteCustomSite(site.id)
-                                    }
                                 }
                             )
                         }
