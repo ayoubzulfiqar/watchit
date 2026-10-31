@@ -42,11 +42,34 @@ class DomainMatcherTest {
         assertTrue(DomainMatcher.isHostAllowed("www.recaptcha.net", site))
         assertTrue(DomainMatcher.isHostAllowed("googlevideo.com", site))
 
+        // Approved video download hosts & mirrors (e.g. for AnimeX)
+        assertTrue(DomainMatcher.isHostAllowed("kwik.cx", site))
+        assertTrue(DomainMatcher.isHostAllowed("cdn.kwik.cx", site))
+        assertTrue(DomainMatcher.isHostAllowed("vault-01.uwucdn.top", site))
+        assertTrue(DomainMatcher.isHostAllowed("mp4upload.com", site))
+        assertTrue(DomainMatcher.isHostAllowed("gofile.io", site))
+
         // Malicious or unapproved third-party ad networks
         assertFalse(DomainMatcher.isHostAllowed("popads.net", site))
         assertFalse(DomainMatcher.isHostAllowed("adsterra.com", site))
         assertFalse(DomainMatcher.isHostAllowed("malicious-redirect.xyz", site))
         assertFalse(DomainMatcher.isHostAllowed("", site))
+    }
+
+    @Test
+    fun testDownloadableUrlDetection() {
+        assertTrue(DomainMatcher.isDownloadableUrl("https://animex.one/videos/episode_1.mp4"))
+        assertTrue(DomainMatcher.isDownloadableUrl("https://kwik.cx/dl/file.mkv?token=12345"))
+        assertTrue(DomainMatcher.isDownloadableUrl("https://storage.example.com/anime.zip#section"))
+        assertTrue(DomainMatcher.isDownloadableUrl("https://site.com/clip.webm"))
+        // Kwik / AnimePahe query-based and CDN URLs
+        assertTrue(DomainMatcher.isDownloadableUrl("https://vault-01.uwucdn.top/mp4/01/12/22664c54020a4336a1f770e17277b7239fa0f47fed70eaec2fc4fba36b60b1eb?file=AnimePahe_Kimi_no_Na_wa._-_01_BD_720p_MTBB.mp4"))
+        assertTrue(DomainMatcher.isDownloadableUrl("https://cdn.example.com/download?filename=video.mp4&token=abc"))
+
+        assertFalse(DomainMatcher.isDownloadableUrl("https://animex.one/watch/ep1"))
+        assertFalse(DomainMatcher.isDownloadableUrl("https://tiktok.com/@user"))
+        assertFalse(DomainMatcher.isDownloadableUrl("https://animex.one/home.html"))
+        assertFalse(DomainMatcher.isDownloadableUrl(""))
     }
 
     @Test

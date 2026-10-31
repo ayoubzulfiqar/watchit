@@ -3,25 +3,44 @@ package com.ayoubzulfiqar.watchit.presentation.screens.player
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.Text
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import com.ayoubzulfiqar.watchit.data.repository.HistoryRepository
 import com.ayoubzulfiqar.watchit.data.repository.SiteRepository
+import com.ayoubzulfiqar.watchit.domain.download.DownloadRepository
+import com.ayoubzulfiqar.watchit.domain.download.MediaStreamInfo
+import com.ayoubzulfiqar.watchit.domain.model.SiteCategory
+import com.ayoubzulfiqar.watchit.domain.model.SiteConfig
+import com.ayoubzulfiqar.watchit.domain.model.UserAgentType
 import com.ayoubzulfiqar.watchit.player.PlatformWebPlayer
 import com.ayoubzulfiqar.watchit.player.WebPlayerController
 import com.ayoubzulfiqar.watchit.presentation.components.FloatingControlBar
 import com.ayoubzulfiqar.watchit.presentation.components.PlatformBackHandler
 import com.ayoubzulfiqar.watchit.presentation.components.ShieldStatsModal
+import com.ayoubzulfiqar.watchit.presentation.components.StreamDownloadModal
+import com.ayoubzulfiqar.watchit.presentation.screens.downloads.DownloadsView
+import com.ayoubzulfiqar.watchit.presentation.theme.CyberIcons
 import com.ayoubzulfiqar.watchit.presentation.theme.WatchItTheme
 
 data class PlayerScreen(
@@ -35,15 +54,31 @@ data class PlayerScreen(
         val siteRepository = remember { SiteRepository() }
         val historyRepository = remember { HistoryRepository() }
 
-        val site = remember(siteId) { siteRepository.getSiteById(siteId) }
+        val site = remember(siteId, initialUrl) {
+            siteRepository.getSiteById(siteId) ?: if (!initialUrl.isNullOrBlank()) {
+                val domain = SiteConfig.extractDomain(initialUrl)
+                SiteConfig(
+                    id = siteId,
+                    name = domain.substringBefore(".").replaceFirstChar { it.uppercase() }.ifBlank { "Custom Web" },
+                    url = initialUrl,
+                    domain = domain,
+                    category = SiteCategory.CUSTOM,
+                    isCustom = true
+                )
+            } else null
+        }
 
         var controller by remember { mutableStateOf<WebPlayerController?>(null) }
         var progress by remember { mutableIntStateOf(0) }
         var blockedCount by remember { mutableIntStateOf(0) }
         var canGoBack by remember { mutableStateOf(false) }
         var canGoForward by remember { mutableStateOf(false) }
-        var isDesktopMode by remember { mutableStateOf(false) }
+        var isDesktopMode by remember(site) { mutableStateOf(site?.userAgentType == UserAgentType.DESKTOP) }
         var showShieldStats by remember { mutableStateOf(false) }
+        var showDownloadsOverlay by remember { mutableStateOf(false) }
+        var detectedStream by remember { mutableStateOf<MediaStreamInfo?>(null) }
+        var showDownloadSheet by remember { mutableStateOf(false) }
+        val activeDownloads by DownloadRepository.activeCount.collectAsState(0)
 
         var currentUrl by remember { mutableStateOf(initialUrl ?: site?.url ?: "") }
         var currentTitle by remember { mutableStateOf(site?.name ?: "WatchIt Player") }
@@ -93,7 +128,10 @@ data class PlayerScreen(
                     onBlockedCountChanged = { blockedCount = it },
                     canGoBackState = { canGoBack = it },
                     canGoForwardState = { canGoForward = it },
-                    controllerRef = { controller = it }
+                    controllerRef = { controller = it },
+                    onMediaDetected = { stream ->
+                        detectedStream = stream
+                    }
                 )
 
                 // Top Glowing Progress Bar with statusBarsPadding
@@ -122,6 +160,8 @@ data class PlayerScreen(
                     isDesktopMode = isDesktopMode,
                     isImmersiveMode = controller?.isImmersiveMode() == true,
                     blockedCount = blockedCount,
+                    activeDownloadCount = activeDownloads,
+                    hasDetectedStream = detectedStream != null,
                     onBack = {
                         val handled = controller?.goBack() == true
                         if (!handled) {
@@ -133,6 +173,8 @@ data class PlayerScreen(
                     onToggleDesktop = { isDesktopMode = !isDesktopMode },
                     onToggleImmersive = { controller?.toggleImmersiveMode() },
                     onShowShieldStats = { showShieldStats = true },
+                    onShowDownloads = { showDownloadsOverlay = true },
+                    onDownloadStream = { showDownloadSheet = true },
                     onClose = { navigator.pop() },
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
@@ -148,6 +190,48 @@ data class PlayerScreen(
                         onDismiss = { showShieldStats = false }
                     )
                 }
+
+                // In-player full-screen Downloads modal (keeps player loaded without resetting page)
+                if (showDownloadsOverlay) {
+                    Dialog(
+                        onDismissRequest = { showDownloadsOverlay = false },
+                        properties = DialogProperties(usePlatformDefaultWidth = false)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(theme.background)
+                        ) {
+                            DownloadsView(onBack = { showDownloadsOverlay = false })
+                        }
+                    }
+                }
+
+                // Stream Download Sheet Modal
+                if (showDownloadSheet && detectedStream != null) {
+                    StreamDownloadModal(
+                        stream = detectedStream!!,
+                        onDismiss = { showDownloadSheet = false },
+                        onConfirmDownload = {
+                            val stream = detectedStream!!
+                            val ext = when {
+                                stream.mimeType?.contains("mp4", ignoreCase = true) == true -> "mp4"
+                                stream.mimeType?.contains("webm", ignoreCase = true) == true -> "webm"
+                                stream.mimeType?.contains("mpegurl", ignoreCase = true) == true || stream.url.contains(".m3u8") -> "m3u8"
+                                else -> "mp4"
+                            }
+                            val cleanTitle = stream.title.replace(Regex("[^a-zA-Z0-9._-]"), "_").take(40)
+                            val fileName = if (cleanTitle.endsWith(".$ext", ignoreCase = true)) cleanTitle else "$cleanTitle.$ext"
+                            DownloadRepository.enqueue(
+                                url = stream.url,
+                                fileName = fileName,
+                                referer = currentUrl,
+                                mimeType = stream.mimeType
+                            )
+                            showDownloadSheet = false
+                        }
+                    )
+                }
             } else {
                 Box(
                     modifier = Modifier
@@ -161,3 +245,4 @@ data class PlayerScreen(
         }
     }
 }
+

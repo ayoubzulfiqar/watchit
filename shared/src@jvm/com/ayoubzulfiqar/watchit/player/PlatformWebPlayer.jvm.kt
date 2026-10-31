@@ -20,7 +20,8 @@ actual fun PlatformWebPlayer(
     onBlockedCountChanged: (Int) -> Unit,
     canGoBackState: (Boolean) -> Unit,
     canGoForwardState: (Boolean) -> Unit,
-    controllerRef: (WebPlayerController) -> Unit
+    controllerRef: (WebPlayerController) -> Unit,
+    onMediaDetected: (com.ayoubzulfiqar.watchit.domain.download.MediaStreamInfo) -> Unit
 ) {
     Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         Text("Desktop WebPlayer: ${site.name} ($initialUrl)")
