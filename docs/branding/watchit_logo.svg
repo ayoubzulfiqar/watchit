@@ -1,0 +1,125 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <!-- Left Wing Gradient -->
+    <linearGradient id="cyanGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#00FFFF" />
+      <stop offset="60%" stop-color="#00E5FF" />
+      <stop offset="100%" stop-color="#0284C7" />
+    </linearGradient>
+
+    <!-- Left Bridge Gradient -->
+    <linearGradient id="cyanBridge" x1="0%" y1="100%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#0284C7" />
+      <stop offset="100%" stop-color="#00E5FF" />
+    </linearGradient>
+
+    <!-- Center Play Core Gradient -->
+    <linearGradient id="playCoreGrad" x1="0%" y1="20%" x2="100%" y2="80%">
+      <stop offset="0%" stop-color="#00F5FF" />
+      <stop offset="45%" stop-color="#A855F7" />
+      <stop offset="100%" stop-color="#EC4899" />
+    </linearGradient>
+
+    <!-- Right Bridge Gradient -->
+    <linearGradient id="purpleBridge" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#A855F7" />
+      <stop offset="100%" stop-color="#6B21A8" />
+    </linearGradient>
+
+    <!-- Right Wing Gradient -->
+    <linearGradient id="purpleGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#E879F9" />
+      <stop offset="50%" stop-color="#A855F7" />
+      <stop offset="100%" stop-color="#581C87" />
+    </linearGradient>
+
+    <!-- Top Specular Highlight -->
+    <linearGradient id="specularGleam" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.65" />
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.0" />
+    </linearGradient>
+
+    <!-- Subtle Glow for Core -->
+    <filter id="coreGlowFilter" x="-20%" y="-20%" width="140%" height="140%">
+      <feGaussianBlur stdDeviation="8" result="blur" />
+      <feMerge>
+        <feMergeNode in="blur" />
+        <feMergeNode in="SourceGraphic" />
+      </feMerge>
+    </filter>
+  </defs>
+
+  <!-- Central Symbol Group -->
+  <g id="watchit-prism-w" transform="translate(0, 8)">
+    <!-- 1. Left Wing Blade -->
+    <path d="M 88 152 
+             C 88 143 95 136 104 136 
+             L 148 136 
+             C 155 136 162 141 164 148 
+             L 212 328 
+             C 214 336 208 344 200 344 
+             L 164 344 
+             C 157 344 150 339 148 332 
+             L 90 160 
+             C 89 157 88 155 88 152 Z" 
+          fill="url(#cyanGrad)" />
+
+    <!-- 1b. Left Wing Specular Edge -->
+    <path d="M 88 152 C 88 143 95 136 104 136 L 148 136 L 136 186 L 94 176 Z" 
+          fill="url(#specularGleam)" opacity="0.4" />
+
+    <!-- 2. Left Inner Bridge -->
+    <path d="M 174 348 
+             C 167 348 162 342 164 335 
+             L 204 196 
+             C 206 189 212 184 219 184 
+             L 245 184 
+             C 253 184 259 191 257 199 
+             L 223 336 
+             C 221 343 215 348 208 348 Z" 
+          fill="url(#cyanBridge)" opacity="0.85" />
+
+    <!-- 3. Central Forward-Pointing Play Core (▶) -->
+    <!-- The heart of WatchIt: an electric play chevron forming the center apex -->
+    <path d="M 226 196 
+             C 226 187 236 182 244 187 
+             L 332 246 
+             C 340 251 340 263 332 268 
+             L 244 327 
+             C 236 332 226 327 226 318 Z" 
+          fill="url(#playCoreGrad)" 
+          filter="url(#coreGlowFilter)" />
+
+    <!-- 3b. Specular gleam on the play arrow -->
+    <path d="M 234 206 L 314 257 L 234 274 Z" 
+          fill="url(#specularGleam)" opacity="0.35" />
+
+    <!-- 4. Right Inner Bridge -->
+    <path d="M 304 348 
+             C 297 348 291 343 289 336 
+             L 255 199 
+             C 253 191 259 184 267 184 
+             L 293 184 
+             C 300 184 306 189 308 196 
+             L 348 335 
+             C 350 342 345 348 338 348 Z" 
+          fill="url(#purpleBridge)" opacity="0.85" />
+
+    <!-- 5. Right Wing Blade -->
+    <path d="M 424 152 
+             C 424 155 423 157 422 160 
+             L 364 332 
+             C 362 339 355 344 348 344 
+             L 312 344 
+             C 304 344 298 336 300 328 
+             L 348 148 
+             C 350 141 357 136 364 136 
+             L 408 136 
+             C 417 136 424 143 424 152 Z" 
+          fill="url(#purpleGrad)" />
+
+    <!-- 5b. Right Wing Specular Edge -->
+    <path d="M 424 152 C 424 143 417 136 408 136 L 364 136 L 376 186 L 418 176 Z" 
+          fill="url(#specularGleam)" opacity="0.4" />
+  </g>
+</svg>
