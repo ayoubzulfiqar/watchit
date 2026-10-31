@@ -22,8 +22,7 @@ import com.ayoubzulfiqar.watchit.player.WebPlayerController
 import com.ayoubzulfiqar.watchit.presentation.components.FloatingControlBar
 import com.ayoubzulfiqar.watchit.presentation.components.PlatformBackHandler
 import com.ayoubzulfiqar.watchit.presentation.components.ShieldStatsModal
-import com.ayoubzulfiqar.watchit.presentation.theme.CyberBackground
-import com.ayoubzulfiqar.watchit.presentation.theme.CyberCyan
+import com.ayoubzulfiqar.watchit.presentation.theme.WatchItTheme
 
 data class PlayerScreen(
     val siteId: String,
@@ -48,6 +47,7 @@ data class PlayerScreen(
 
         var currentUrl by remember { mutableStateOf(initialUrl ?: site?.url ?: "") }
         var currentTitle by remember { mutableStateOf(site?.name ?: "WatchIt Player") }
+        val theme = WatchItTheme.colors
 
         // Intercept hardware/gesture Back key: go back in WebView history if possible!
         PlatformBackHandler(enabled = true) {
@@ -60,7 +60,7 @@ data class PlayerScreen(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(CyberBackground)
+                .background(theme.background)
         ) {
             if (site != null) {
                 // Main Embedded Player fills the entire screen
@@ -107,8 +107,8 @@ data class PlayerScreen(
                 ) {
                     LinearProgressIndicator(
                         progress = progress / 100f,
-                        color = CyberCyan,
-                        trackColor = CyberBackground,
+                        color = theme.primary,
+                        trackColor = theme.background,
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(2.5.dp)
@@ -155,7 +155,7 @@ data class PlayerScreen(
                         .statusBarsPadding(),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text("Error: Website configuration not found.", color = CyberCyan, fontSize = 16.sp)
+                    Text("Error: Website configuration not found.", color = theme.primary, fontSize = 16.sp)
                 }
             }
         }

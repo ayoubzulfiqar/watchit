@@ -17,7 +17,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ayoubzulfiqar.watchit.domain.model.SiteCategory
-import com.ayoubzulfiqar.watchit.presentation.theme.*
+import com.ayoubzulfiqar.watchit.presentation.theme.WatchItTheme
 
 @Composable
 fun CategoryFilterRow(
@@ -25,6 +25,8 @@ fun CategoryFilterRow(
     onSelect: (SiteCategory) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val theme = WatchItTheme.colors
+
     val categories = listOf(
         SiteCategory.ALL to "All Sites",
         SiteCategory.VIDEO_SOCIAL to "Video & Social",
@@ -40,16 +42,17 @@ fun CategoryFilterRow(
     ) {
         items(categories) { (category, label) ->
             val isSelected = selectedCategory == category
+
             val bgModifier = if (isSelected) {
-                Modifier.background(CyberGradientPrimary)
+                Modifier.background(theme.gradientPrimary)
             } else {
-                Modifier.background(CyberSurface)
+                Modifier.background(theme.surface)
             }
 
             val borderModifier = if (isSelected) {
-                Modifier.border(1.dp, CyberCyan, RoundedCornerShape(20.dp))
+                Modifier.border(1.dp, theme.primary, RoundedCornerShape(20.dp))
             } else {
-                Modifier.border(1.dp, CyberBorder, RoundedCornerShape(20.dp))
+                Modifier.border(1.dp, theme.border, RoundedCornerShape(20.dp))
             }
 
             Box(
@@ -63,7 +66,11 @@ fun CategoryFilterRow(
             ) {
                 Text(
                     text = label,
-                    color = if (isSelected) Color.Black else CyberTextSecondary,
+                    color = if (isSelected) {
+                        if (theme.isDark) Color.Black else Color.White
+                    } else {
+                        theme.textSecondary
+                    },
                     fontSize = 12.sp,
                     fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
                 )

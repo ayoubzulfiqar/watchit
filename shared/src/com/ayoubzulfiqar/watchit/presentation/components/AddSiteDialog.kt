@@ -16,14 +16,14 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import com.ayoubzulfiqar.watchit.domain.model.SiteCategory
 import com.ayoubzulfiqar.watchit.domain.model.SiteConfig
-import com.ayoubzulfiqar.watchit.domain.model.UserAgentType
-import com.ayoubzulfiqar.watchit.presentation.theme.*
+import com.ayoubzulfiqar.watchit.presentation.theme.WatchItTheme
 
 @Composable
 fun AddSiteDialog(
     onDismiss: () -> Unit,
     onAdd: (SiteConfig) -> Unit
 ) {
+    val theme = WatchItTheme.colors
     var name by remember { mutableStateOf("") }
     var url by remember { mutableStateOf("") }
     var selectedCategory by remember { mutableStateOf(SiteCategory.CUSTOM) }
@@ -34,8 +34,8 @@ fun AddSiteDialog(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(20.dp))
-                .background(CyberSurface)
-                .border(1.dp, CyberBorder, RoundedCornerShape(20.dp))
+                .background(theme.surface)
+                .border(1.dp, theme.border, RoundedCornerShape(20.dp))
                 .padding(20.dp)
         ) {
             Column(
@@ -44,7 +44,7 @@ fun AddSiteDialog(
             ) {
                 Text(
                     text = "Add Custom Website",
-                    color = CyberCyan,
+                    color = theme.primary,
                     fontSize = 18.sp,
                     fontWeight = FontWeight.Bold
                 )
@@ -55,10 +55,12 @@ fun AddSiteDialog(
                     label = { Text("Site Name (e.g. MyAnime)") },
                     singleLine = true,
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = CyberCyan,
-                        unfocusedBorderColor = CyberBorder,
-                        focusedLabelColor = CyberCyan,
-                        unfocusedLabelColor = CyberTextSecondary
+                        focusedBorderColor = theme.primary,
+                        unfocusedBorderColor = theme.border,
+                        focusedLabelColor = theme.primary,
+                        unfocusedLabelColor = theme.textSecondary,
+                        focusedTextColor = theme.textPrimary,
+                        unfocusedTextColor = theme.textPrimary
                     ),
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -69,10 +71,12 @@ fun AddSiteDialog(
                     label = { Text("Homepage URL (https://...)") },
                     singleLine = true,
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = CyberCyan,
-                        unfocusedBorderColor = CyberBorder,
-                        focusedLabelColor = CyberCyan,
-                        unfocusedLabelColor = CyberTextSecondary
+                        focusedBorderColor = theme.primary,
+                        unfocusedBorderColor = theme.border,
+                        focusedLabelColor = theme.primary,
+                        unfocusedLabelColor = theme.textSecondary,
+                        focusedTextColor = theme.textPrimary,
+                        unfocusedTextColor = theme.textPrimary
                     ),
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -84,15 +88,15 @@ fun AddSiteDialog(
                 ) {
                     Text(
                         text = "Enable Ad & Clutter Shield",
-                        color = CyberTextPrimary,
+                        color = theme.textPrimary,
                         fontSize = 13.sp
                     )
                     Switch(
                         checked = adBlockEnabled,
                         onCheckedChange = { adBlockEnabled = it },
                         colors = SwitchDefaults.colors(
-                            checkedThumbColor = Color.Black,
-                            checkedTrackColor = CyberCyan
+                            checkedThumbColor = if (theme.isDark) Color.Black else Color.White,
+                            checkedTrackColor = theme.primary
                         )
                     )
                 }
@@ -103,7 +107,7 @@ fun AddSiteDialog(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     TextButton(onClick = onDismiss) {
-                        Text("Cancel", color = CyberTextSecondary)
+                        Text("Cancel", color = theme.textSecondary)
                     }
                     Spacer(modifier = Modifier.width(8.dp))
                     Button(
@@ -128,7 +132,10 @@ fun AddSiteDialog(
                                 onDismiss()
                             }
                         },
-                        colors = ButtonDefaults.buttonColors(containerColor = CyberCyan, contentColor = Color.Black),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = theme.primary,
+                            contentColor = if (theme.isDark) Color.Black else Color.White
+                        ),
                         shape = RoundedCornerShape(10.dp)
                     ) {
                         Text("Add Site", fontWeight = FontWeight.Bold)

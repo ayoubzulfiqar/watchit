@@ -7,12 +7,12 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import com.ayoubzulfiqar.watchit.presentation.theme.CyberIcons
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -23,7 +23,8 @@ import cafe.adriel.voyager.navigator.currentOrThrow
 import com.ayoubzulfiqar.watchit.data.repository.HistoryRepository
 import com.ayoubzulfiqar.watchit.domain.model.WatchHistory
 import com.ayoubzulfiqar.watchit.presentation.screens.player.PlayerScreen
-import com.ayoubzulfiqar.watchit.presentation.theme.*
+import com.ayoubzulfiqar.watchit.presentation.theme.CyberIcons
+import com.ayoubzulfiqar.watchit.presentation.theme.WatchItTheme
 
 class HistoryScreen : Screen {
 
@@ -34,6 +35,7 @@ class HistoryScreen : Screen {
         val historyRepository = remember { HistoryRepository() }
         val historyList by historyRepository.historyFlow.collectAsState()
         var showClearConfirm by remember { mutableStateOf(false) }
+        val theme = WatchItTheme.colors
 
         Scaffold(
             topBar = {
@@ -41,7 +43,7 @@ class HistoryScreen : Screen {
                     title = {
                         Text(
                             text = "WATCH HISTORY",
-                            color = CyberCyan,
+                            color = theme.primary,
                             fontSize = 18.sp,
                             fontWeight = FontWeight.Bold,
                             letterSpacing = 1.sp
@@ -52,7 +54,7 @@ class HistoryScreen : Screen {
                             Icon(
                                 imageVector = CyberIcons.ArrowBack,
                                 contentDescription = "Back",
-                                tint = CyberTextPrimary
+                                tint = theme.textPrimary
                             )
                         }
                     },
@@ -62,17 +64,17 @@ class HistoryScreen : Screen {
                                 Icon(
                                     imageVector = CyberIcons.Delete,
                                     contentDescription = "Clear All",
-                                    tint = CyberPink
+                                    tint = theme.accentPink
                                 )
                             }
                         }
                     },
                     colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = CyberBackground
+                        containerColor = theme.background
                     )
                 )
             },
-            containerColor = CyberBackground
+            containerColor = theme.background
         ) { padding ->
             if (historyList.isEmpty()) {
                 Box(
@@ -88,12 +90,12 @@ class HistoryScreen : Screen {
                         Icon(
                             imageVector = CyberIcons.Delete,
                             contentDescription = "Empty",
-                            tint = CyberTextMuted,
+                            tint = theme.textMuted,
                             modifier = Modifier.size(48.dp)
                         )
                         Text(
                             text = "No watch history recorded yet",
-                            color = CyberTextMuted,
+                            color = theme.textMuted,
                             fontSize = 14.sp
                         )
                     }
@@ -125,27 +127,42 @@ class HistoryScreen : Screen {
                 }
             }
 
+            // Confirm Clear Modal
             if (showClearConfirm) {
                 AlertDialog(
                     onDismissRequest = { showClearConfirm = false },
-                    title = { Text("Clear All History?", color = CyberTextPrimary) },
-                    text = { Text("This will permanently remove all watched videos from your local history.", color = CyberTextSecondary) },
+                    title = {
+                        Text(
+                            text = "Clear Watch History?",
+                            color = theme.textPrimary,
+                            fontSize = 17.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    },
+                    text = {
+                        Text(
+                            text = "This will permanently remove all recent video watch history entries.",
+                            color = theme.textSecondary,
+                            fontSize = 13.sp
+                        )
+                    },
                     confirmButton = {
-                        TextButton(
+                        Button(
                             onClick = {
                                 historyRepository.clearAll()
                                 showClearConfirm = false
-                            }
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = theme.accentPink)
                         ) {
-                            Text("Clear All", color = CyberPink, fontWeight = FontWeight.Bold)
+                            Text("Clear All", color = Color.White)
                         }
                     },
                     dismissButton = {
                         TextButton(onClick = { showClearConfirm = false }) {
-                            Text("Cancel", color = CyberTextSecondary)
+                            Text("Cancel", color = theme.textSecondary)
                         }
                     },
-                    containerColor = CyberSurface
+                    containerColor = theme.surface
                 )
             }
         }
@@ -158,69 +175,70 @@ fun HistoryCard(
     onClick: () -> Unit,
     onDelete: () -> Unit
 ) {
+    val theme = WatchItTheme.colors
+
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(14.dp))
-            .background(CyberSurface)
-            .border(1.dp, CyberBorder, RoundedCornerShape(14.dp))
+            .background(theme.surface)
+            .border(1.dp, theme.border, RoundedCornerShape(14.dp))
             .clickable(onClick = onClick)
-            .padding(12.dp)
+            .padding(14.dp)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
+            Column(modifier = Modifier.weight(1f)) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Text(
-                        text = item.siteName,
-                        color = CyberCyan,
+                        text = item.siteName.uppercase(),
+                        color = theme.primary,
                         fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        text = "•",
-                        color = CyberTextMuted,
-                        fontSize = 10.sp
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier
+                            .background(theme.primary.copy(alpha = 0.12f), RoundedCornerShape(4.dp))
+                            .padding(horizontal = 6.dp, vertical = 2.dp)
                     )
                     Text(
                         text = item.getRelativeTime(),
-                        color = CyberTextMuted,
-                        fontSize = 11.sp
+                        color = theme.textMuted,
+                        fontSize = 10.sp
                     )
                 }
 
+                Spacer(modifier = Modifier.height(6.dp))
+
                 Text(
                     text = item.videoTitle,
-                    color = CyberTextPrimary,
+                    color = theme.textPrimary,
                     fontSize = 14.sp,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
 
+                Spacer(modifier = Modifier.height(2.dp))
+
                 Text(
                     text = item.videoUrl,
-                    color = CyberTextSecondary,
+                    color = theme.textMuted,
                     fontSize = 11.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
             }
 
-            IconButton(onClick = onDelete, modifier = Modifier.size(36.dp)) {
+            IconButton(onClick = onDelete, modifier = Modifier.size(32.dp)) {
                 Icon(
                     imageVector = CyberIcons.Delete,
                     contentDescription = "Delete",
-                    tint = CyberTextMuted,
+                    tint = theme.textMuted,
                     modifier = Modifier.size(18.dp)
                 )
             }

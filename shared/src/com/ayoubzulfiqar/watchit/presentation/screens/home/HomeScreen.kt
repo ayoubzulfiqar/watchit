@@ -3,6 +3,7 @@ package com.ayoubzulfiqar.watchit.presentation.screens.home
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -27,7 +28,9 @@ import com.ayoubzulfiqar.watchit.presentation.components.ContinueWatchingRail
 import com.ayoubzulfiqar.watchit.presentation.components.SiteCard
 import com.ayoubzulfiqar.watchit.presentation.screens.history.HistoryScreen
 import com.ayoubzulfiqar.watchit.presentation.screens.player.PlayerScreen
-import com.ayoubzulfiqar.watchit.presentation.theme.*
+import com.ayoubzulfiqar.watchit.presentation.theme.CyberIcons
+import com.ayoubzulfiqar.watchit.presentation.theme.ThemeManager
+import com.ayoubzulfiqar.watchit.presentation.theme.WatchItTheme
 
 class HomeScreen : Screen {
 
@@ -35,6 +38,7 @@ class HomeScreen : Screen {
     @Composable
     override fun Content() {
         val navigator = LocalNavigator.currentOrThrow
+        val theme = WatchItTheme.colors
 
         val siteRepository = remember { SiteRepository() }
         val historyRepository = remember { HistoryRepository() }
@@ -53,6 +57,18 @@ class HomeScreen : Screen {
             }
         }
 
+        // Hoisted stable callbacks for high-FPS LazyGrid recycling
+        val onOpenSite = remember(navigator) {
+            { site: SiteConfig ->
+                navigator.push(PlayerScreen(siteId = site.id, initialUrl = site.url))
+            }
+        }
+        val onToggleFav = remember(siteRepository) {
+            { siteId: String ->
+                siteRepository.toggleFavorite(siteId)
+            }
+        }
+
         Scaffold(
             topBar = {
                 TopAppBar(
@@ -60,7 +76,7 @@ class HomeScreen : Screen {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
                                 text = "WATCHIT",
-                                color = CyberCyan,
+                                color = theme.primary,
                                 fontSize = 20.sp,
                                 fontWeight = FontWeight.Black,
                                 letterSpacing = 2.sp
@@ -68,29 +84,40 @@ class HomeScreen : Screen {
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
                                 text = "PRO",
-                                color = Color.Black,
+                                color = if (theme.isDark) Color.Black else Color.White,
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.Bold,
                                 modifier = Modifier
-                                    .background(CyberGradientPrimary, RoundedCornerShape(4.dp))
-                                    .padding(horizontal = 4.dp, vertical = 2.dp)
+                                    .background(theme.gradientPrimary, RoundedCornerShape(4.dp))
+                                    .padding(horizontal = 5.dp, vertical = 2.dp)
                             )
                         }
                     },
                     actions = {
+                        // Light / Dark Theme Switcher Button
+                        IconButton(onClick = { ThemeManager.toggle() }) {
+                            Icon(
+                                imageVector = if (theme.isDark) CyberIcons.LightMode else CyberIcons.DarkMode,
+                                contentDescription = if (theme.isDark) "Switch to Light Mode" else "Switch to Dark Mode",
+                                tint = theme.primary
+                            )
+                        }
+
+                        // Add Site Dialog Trigger
                         IconButton(onClick = { showAddDialog = true }) {
                             Icon(
                                 imageVector = CyberIcons.Add,
                                 contentDescription = "Add Site",
-                                tint = CyberCyan
+                                tint = theme.primary
                             )
                         }
 
+                        // History Badge Button
                         BadgedBox(
                             badge = {
                                 if (history.isNotEmpty()) {
                                     Badge(
-                                        containerColor = CyberPurple,
+                                        containerColor = theme.secondary,
                                         contentColor = Color.White
                                     ) {
                                         Text("${history.size}")
@@ -103,135 +130,163 @@ class HomeScreen : Screen {
                                 Icon(
                                     imageVector = CyberIcons.History,
                                     contentDescription = "Watch History",
-                                    tint = CyberTextPrimary
+                                    tint = theme.textPrimary
                                 )
                             }
                         }
                     },
                     colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = CyberBackground
+                        containerColor = theme.background
                     )
                 )
             },
-            containerColor = CyberBackground,
+            containerColor = theme.background,
             modifier = Modifier.navigationBarsPadding() // Protects bottom content from system navigation buttons
         ) { padding ->
-            Column(
+            BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(padding)
             ) {
-                // Continue Watching Hero Rail
-                ContinueWatchingRail(
-                    history = history,
-                    onResume = { item ->
-                        navigator.push(PlayerScreen(siteId = item.siteId, initialUrl = item.videoUrl))
-                    }
-                )
+                val screenWidth = maxWidth
 
-                // Search Bar
-                OutlinedTextField(
-                    value = searchQuery,
-                    onValueChange = { searchQuery = it },
-                    placeholder = {
-                        Text(
-                            "Search 100+ streaming sites...",
-                            color = CyberTextMuted,
-                            fontSize = 13.sp
-                        )
-                    },
-                    leadingIcon = {
-                        Icon(
-                            imageVector = CyberIcons.Search,
-                            contentDescription = "Search",
-                            tint = CyberCyan,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    },
-                    trailingIcon = {
-                        if (searchQuery.isNotEmpty()) {
-                            IconButton(onClick = { searchQuery = "" }) {
-                                Icon(
-                                    imageVector = CyberIcons.Clear,
-                                    contentDescription = "Clear",
-                                    tint = CyberTextMuted,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
-                        }
-                    },
-                    singleLine = true,
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = CyberCyan,
-                        unfocusedBorderColor = CyberBorder,
-                        focusedContainerColor = CyberSurface,
-                        unfocusedContainerColor = CyberSurface
-                    ),
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 6.dp)
-                )
-
-                // Category Chips Row
-                CategoryFilterRow(
-                    selectedCategory = selectedCategory,
-                    onSelect = { selectedCategory = it }
-                )
-
-                // Result Count Bar
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 4.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "CATALOG (${filteredSites.size} SITES)",
-                        color = CyberTextMuted,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 1.sp
-                    )
+                // Responsive grid columns based on screen width
+                val columnCount = when {
+                    screenWidth < 600.dp -> 2         // Phone portrait
+                    screenWidth < 840.dp -> 3         // Phone landscape / Foldable
+                    screenWidth < 1200.dp -> 4        // Tablet
+                    else -> 6                         // Large screen / Desktop
                 }
 
-                // Sites Responsive Grid (Optimized with keys and contentTypes)
-                if (filteredSites.isEmpty()) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(32.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = "No websites found matching \"$searchQuery\"",
-                            color = CyberTextMuted,
-                            fontSize = 14.sp
-                        )
-                    }
-                } else {
+                Box(
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.TopCenter
+                ) {
+                    // Unified single-coordinator LazyVerticalGrid for buttery 60 FPS scrolling
                     LazyVerticalGrid(
-                        columns = GridCells.Adaptive(minSize = 145.dp),
+                        columns = GridCells.Fixed(columnCount),
                         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp),
-                        modifier = Modifier.fillMaxSize()
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .widthIn(max = 1400.dp) // Constrain on ultra-wide screens
                     ) {
-                        items(
-                            items = filteredSites,
-                            key = { it.id },
-                            contentType = { "site_card" }
-                        ) { site ->
-                            SiteCard(
-                                site = site,
-                                onOpen = {
-                                    navigator.push(PlayerScreen(siteId = site.id, initialUrl = site.url))
+                        // 1. Continue Watching Hero Rail Header
+                        if (history.isNotEmpty()) {
+                            item(span = { GridItemSpan(maxLineSpan) }, contentType = "rail") {
+                                ContinueWatchingRail(
+                                    history = history,
+                                    onResume = { item ->
+                                        navigator.push(PlayerScreen(siteId = item.siteId, initialUrl = item.videoUrl))
+                                    }
+                                )
+                            }
+                        }
+
+                        // 2. Search Bar Header
+                        item(span = { GridItemSpan(maxLineSpan) }, contentType = "search") {
+                            OutlinedTextField(
+                                value = searchQuery,
+                                onValueChange = { searchQuery = it },
+                                placeholder = {
+                                    Text(
+                                        "Search 100+ streaming sites...",
+                                        color = theme.textMuted,
+                                        fontSize = 13.sp
+                                    )
                                 },
-                                onToggleFavorite = {
-                                    siteRepository.toggleFavorite(site.id)
-                                }
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = CyberIcons.Search,
+                                        contentDescription = "Search",
+                                        tint = theme.primary,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                },
+                                trailingIcon = {
+                                    if (searchQuery.isNotEmpty()) {
+                                        IconButton(onClick = { searchQuery = "" }) {
+                                            Icon(
+                                                imageVector = CyberIcons.Clear,
+                                                contentDescription = "Clear",
+                                                tint = theme.textMuted,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        }
+                                    }
+                                },
+                                singleLine = true,
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedBorderColor = theme.primary,
+                                    unfocusedBorderColor = theme.border,
+                                    focusedContainerColor = theme.surface,
+                                    unfocusedContainerColor = theme.surface,
+                                    focusedTextColor = theme.textPrimary,
+                                    unfocusedTextColor = theme.textPrimary
+                                ),
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 4.dp)
                             )
+                        }
+
+                        // 3. Category Filter Chips Header
+                        item(span = { GridItemSpan(maxLineSpan) }, contentType = "categories") {
+                            CategoryFilterRow(
+                                selectedCategory = selectedCategory,
+                                onSelect = { selectedCategory = it }
+                            )
+                        }
+
+                        // 4. Section Counter Header
+                        item(span = { GridItemSpan(maxLineSpan) }, contentType = "section_header") {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 2.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "CATALOG (${filteredSites.size} SITES)",
+                                    color = theme.textSecondary,
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    letterSpacing = 1.sp
+                                )
+                            }
+                        }
+
+                        // 5. Empty State or Sites Grid Items
+                        if (filteredSites.isEmpty()) {
+                            item(span = { GridItemSpan(maxLineSpan) }, contentType = "empty") {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(48.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = "No websites found matching \"$searchQuery\"",
+                                        color = theme.textMuted,
+                                        fontSize = 14.sp
+                                    )
+                                }
+                            }
+                        } else {
+                            items(
+                                items = filteredSites,
+                                key = { it.id },
+                                contentType = { "site_card" }
+                            ) { site ->
+                                SiteCard(
+                                    site = site,
+                                    onOpen = { onOpenSite(site) },
+                                    onToggleFavorite = { onToggleFav(site.id) }
+                                )
+                            }
                         }
                     }
                 }

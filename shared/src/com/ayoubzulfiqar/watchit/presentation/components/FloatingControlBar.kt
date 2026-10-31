@@ -1,8 +1,5 @@
 package com.ayoubzulfiqar.watchit.presentation.components
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -14,11 +11,11 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.ayoubzulfiqar.watchit.presentation.theme.*
+import com.ayoubzulfiqar.watchit.presentation.theme.CyberIcons
+import com.ayoubzulfiqar.watchit.presentation.theme.WatchItTheme
 
 @Composable
 fun FloatingControlBar(
@@ -37,16 +34,18 @@ fun FloatingControlBar(
     modifier: Modifier = Modifier
 ) {
     var isCollapsed by remember { mutableStateOf(false) }
+    val theme = WatchItTheme.colors
 
     Box(
         modifier = modifier
+            .widthIn(max = 480.dp) // Responsive: prevents over-stretching on tablets and desktops
             .clip(RoundedCornerShape(24.dp))
-            .background(CyberSurface.copy(alpha = 0.94f))
-            .border(1.dp, CyberBorder, RoundedCornerShape(24.dp))
+            .background(theme.surface.copy(alpha = 0.95f))
+            .border(1.dp, theme.border, RoundedCornerShape(24.dp))
             .padding(horizontal = 8.dp, vertical = 4.dp)
     ) {
         if (isCollapsed) {
-            // Minimal collapsed pill: Just Back, Expand, and Close
+            // Minimal collapsed pill: Back, Expand, and Close
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
@@ -58,7 +57,7 @@ fun FloatingControlBar(
                     Icon(
                         imageVector = CyberIcons.ArrowBack,
                         contentDescription = "Back",
-                        tint = CyberCyan,
+                        tint = theme.primary,
                         modifier = Modifier.size(18.dp)
                     )
                 }
@@ -66,13 +65,13 @@ fun FloatingControlBar(
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(12.dp))
-                        .background(CyberSurfaceHigh)
+                        .background(theme.surfaceVariant)
                         .clickable { isCollapsed = false }
                         .padding(horizontal = 8.dp, vertical = 4.dp)
                 ) {
                     Text(
                         text = "•••",
-                        color = CyberCyan,
+                        color = theme.primary,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Black
                     )
@@ -85,7 +84,7 @@ fun FloatingControlBar(
                     Icon(
                         imageVector = CyberIcons.Close,
                         contentDescription = "Close",
-                        tint = CyberPink,
+                        tint = theme.accentPink,
                         modifier = Modifier.size(18.dp)
                     )
                 }
@@ -104,7 +103,7 @@ fun FloatingControlBar(
                     Icon(
                         imageVector = CyberIcons.ArrowBack,
                         contentDescription = "Back",
-                        tint = if (canGoBack) CyberCyan else CyberTextPrimary,
+                        tint = if (canGoBack) theme.primary else theme.textPrimary,
                         modifier = Modifier.size(18.dp)
                     )
                 }
@@ -118,7 +117,7 @@ fun FloatingControlBar(
                     Icon(
                         imageVector = CyberIcons.ArrowForward,
                         contentDescription = "Forward",
-                        tint = if (canGoForward) CyberCyan else CyberTextMuted,
+                        tint = if (canGoForward) theme.primary else theme.textMuted,
                         modifier = Modifier.size(18.dp)
                     )
                 }
@@ -131,7 +130,7 @@ fun FloatingControlBar(
                     Icon(
                         imageVector = CyberIcons.Refresh,
                         contentDescription = "Reload",
-                        tint = CyberTextPrimary,
+                        tint = theme.textPrimary,
                         modifier = Modifier.size(18.dp)
                     )
                 }
@@ -140,21 +139,21 @@ fun FloatingControlBar(
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(12.dp))
-                        .background(if (isDesktopMode) CyberPurple.copy(alpha = 0.25f) else CyberSurfaceHigh)
-                        .border(1.dp, if (isDesktopMode) CyberPurple else CyberBorder, RoundedCornerShape(12.dp))
+                        .background(if (isDesktopMode) theme.secondary.copy(alpha = 0.25f) else theme.surfaceVariant)
+                        .border(1.dp, if (isDesktopMode) theme.secondary else theme.border, RoundedCornerShape(12.dp))
                         .clickable(onClick = onToggleDesktop)
                         .padding(horizontal = 7.dp, vertical = 4.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
                         text = if (isDesktopMode) "PC" else "MOB",
-                        color = if (isDesktopMode) CyberPurple else CyberTextSecondary,
+                        color = if (isDesktopMode) theme.secondary else theme.textSecondary,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold
                     )
                 }
 
-                // Immersive / Fullscreen Toggle (Hides Android status & navigation bars)
+                // Immersive / Fullscreen Toggle (Hides status & navigation bars)
                 IconButton(
                     onClick = onToggleImmersive,
                     modifier = Modifier.size(36.dp)
@@ -162,7 +161,7 @@ fun FloatingControlBar(
                     Icon(
                         imageVector = if (isImmersiveMode) CyberIcons.FullscreenExit else CyberIcons.Fullscreen,
                         contentDescription = if (isImmersiveMode) "Exit Immersive" else "Immersive Mode",
-                        tint = if (isImmersiveMode) CyberCyan else CyberTextPrimary,
+                        tint = if (isImmersiveMode) theme.primary else theme.textPrimary,
                         modifier = Modifier.size(18.dp)
                     )
                 }
@@ -171,8 +170,8 @@ fun FloatingControlBar(
                 Box(
                     modifier = Modifier
                         .clip(CircleShape)
-                        .background(CyberGreen.copy(alpha = 0.15f))
-                        .border(1.dp, CyberGreen.copy(alpha = 0.3f), CircleShape)
+                        .background(theme.accentGreen.copy(alpha = 0.15f))
+                        .border(1.dp, theme.accentGreen.copy(alpha = 0.3f), CircleShape)
                         .clickable(onClick = onShowShieldStats)
                         .padding(horizontal = 8.dp, vertical = 4.dp)
                 ) {
@@ -183,12 +182,12 @@ fun FloatingControlBar(
                         Icon(
                             imageVector = CyberIcons.Shield,
                             contentDescription = "Shield",
-                            tint = CyberGreen,
+                            tint = theme.accentGreen,
                             modifier = Modifier.size(12.dp)
                         )
                         Text(
                             text = "$blockedCount",
-                            color = CyberGreen,
+                            color = theme.accentGreen,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold
                         )
@@ -202,7 +201,7 @@ fun FloatingControlBar(
                 ) {
                     Text(
                         text = "▾",
-                        color = CyberTextMuted,
+                        color = theme.textMuted,
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Bold
                     )
@@ -218,7 +217,7 @@ fun FloatingControlBar(
                     Icon(
                         imageVector = CyberIcons.Close,
                         contentDescription = "Close",
-                        tint = CyberPink,
+                        tint = theme.accentPink,
                         modifier = Modifier.size(18.dp)
                     )
                 }

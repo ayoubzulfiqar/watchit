@@ -15,7 +15,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import com.ayoubzulfiqar.watchit.domain.model.SiteConfig
-import com.ayoubzulfiqar.watchit.presentation.theme.*
+import com.ayoubzulfiqar.watchit.presentation.theme.CyberIcons
+import com.ayoubzulfiqar.watchit.presentation.theme.WatchItTheme
 
 @Composable
 fun ShieldStatsModal(
@@ -23,13 +24,15 @@ fun ShieldStatsModal(
     blockedCount: Int,
     onDismiss: () -> Unit
 ) {
+    val theme = WatchItTheme.colors
+
     Dialog(onDismissRequest = onDismiss) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(20.dp))
-                .background(CyberSurface)
-                .border(1.dp, CyberBorder, RoundedCornerShape(20.dp))
+                .background(theme.surface)
+                .border(1.dp, theme.border, RoundedCornerShape(20.dp))
                 .padding(20.dp)
         ) {
             Column(
@@ -48,12 +51,12 @@ fun ShieldStatsModal(
                         Icon(
                             imageVector = CyberIcons.Shield,
                             contentDescription = "Shield",
-                            tint = CyberGreen,
+                            tint = theme.accentGreen,
                             modifier = Modifier.size(20.dp)
                         )
                         Text(
                             text = "Shield Protection",
-                            color = CyberTextPrimary,
+                            color = theme.textPrimary,
                             fontSize = 17.sp,
                             fontWeight = FontWeight.Bold
                         )
@@ -63,48 +66,66 @@ fun ShieldStatsModal(
                         Icon(
                             imageVector = CyberIcons.Close,
                             contentDescription = "Close",
-                            tint = CyberTextSecondary
+                            tint = theme.textMuted,
+                            modifier = Modifier.size(16.dp)
                         )
                     }
                 }
 
-                Divider(color = CyberBorder)
+                HorizontalDivider(color = theme.border)
 
-                // Stats rows
-                ShieldStatRow(label = "Site Domain", value = site.domain)
-                ShieldStatRow(label = "Redirects & Ads Dropped", value = "$blockedCount requests", highlight = true)
-                ShieldStatRow(label = "Clutter Selectors Active", value = "${SiteConfig.globalHideSelectors.size + site.hideSelectors.size} rules")
-                ShieldStatRow(label = "Safe CDNs Whitelisted", value = "${site.safeCdnDomains.size} hosts")
-                ShieldStatRow(label = "Anti-Bot Infrastructure", value = "Cloudflare / reCaptcha Safe")
+                // Stats Counter
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(theme.surfaceVariant)
+                        .padding(14.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Trackers & Ads Blocked",
+                        color = theme.textSecondary,
+                        fontSize = 13.sp
+                    )
+                    Text(
+                        text = "$blockedCount",
+                        color = theme.accentGreen,
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.Black
+                    )
+                }
 
-                Spacer(modifier = Modifier.height(6.dp))
+                // Site Info
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Text(
+                        text = "Target Domain: ${site.domain}",
+                        color = theme.textSecondary,
+                        fontSize = 12.sp
+                    )
+                    Text(
+                        text = "Clutter Busters: ${site.hideSelectors.size} elements auto-cleaned",
+                        color = theme.primary,
+                        fontSize = 12.sp
+                    )
+                }
 
                 Button(
                     onClick = onDismiss,
-                    colors = ButtonDefaults.buttonColors(containerColor = CyberCyan, contentColor = Color.Black),
-                    shape = RoundedCornerShape(10.dp),
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = theme.primary,
+                        contentColor = if (theme.isDark) Color.Black else Color.White
+                    ),
+                    shape = RoundedCornerShape(10.dp)
                 ) {
                     Text("Done", fontWeight = FontWeight.Bold)
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun ShieldStatRow(label: String, value: String, highlight: Boolean = false) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text(text = label, color = CyberTextSecondary, fontSize = 13.sp)
-        Text(
-            text = value,
-            color = if (highlight) CyberGreen else CyberTextPrimary,
-            fontSize = 13.sp,
-            fontWeight = if (highlight) FontWeight.Bold else FontWeight.Medium
-        )
     }
 }

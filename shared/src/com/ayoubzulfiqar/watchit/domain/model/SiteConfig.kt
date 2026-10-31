@@ -1,5 +1,6 @@
 package com.ayoubzulfiqar.watchit.domain.model
 
+import androidx.compose.runtime.Immutable
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -19,6 +20,7 @@ enum class UserAgentType {
     CUSTOM
 }
 
+@Immutable
 @Serializable
 data class SiteConfig(
     val id: String,
