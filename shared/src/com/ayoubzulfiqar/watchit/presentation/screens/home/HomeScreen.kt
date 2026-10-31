@@ -18,19 +18,25 @@ import androidx.compose.ui.unit.sp
 import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
+import com.ayoubzulfiqar.watchit.data.manager.CatalogSyncManager
 import com.ayoubzulfiqar.watchit.data.repository.HistoryRepository
 import com.ayoubzulfiqar.watchit.data.repository.SiteRepository
+import com.ayoubzulfiqar.watchit.domain.download.DownloadRepository
 import com.ayoubzulfiqar.watchit.domain.model.SiteCategory
 import com.ayoubzulfiqar.watchit.domain.model.SiteConfig
 import com.ayoubzulfiqar.watchit.presentation.components.AddSiteDialog
 import com.ayoubzulfiqar.watchit.presentation.components.CategoryFilterRow
 import com.ayoubzulfiqar.watchit.presentation.components.ContinueWatchingRail
+import com.ayoubzulfiqar.watchit.presentation.components.JsonImportExportDialog
 import com.ayoubzulfiqar.watchit.presentation.components.SiteCard
+import com.ayoubzulfiqar.watchit.presentation.screens.downloads.DownloadsScreen
 import com.ayoubzulfiqar.watchit.presentation.screens.history.HistoryScreen
 import com.ayoubzulfiqar.watchit.presentation.screens.player.PlayerScreen
+import com.ayoubzulfiqar.watchit.presentation.screens.settings.SettingsScreen
 import com.ayoubzulfiqar.watchit.presentation.theme.CyberIcons
 import com.ayoubzulfiqar.watchit.presentation.theme.ThemeManager
 import com.ayoubzulfiqar.watchit.presentation.theme.WatchItTheme
+import com.ayoubzulfiqar.watchit.resources.Res
 
 class HomeScreen : Screen {
 
@@ -45,10 +51,33 @@ class HomeScreen : Screen {
 
         val sites by siteRepository.sitesFlow.collectAsState()
         val history by historyRepository.historyFlow.collectAsState()
+        val activeDownloads by DownloadRepository.activeCount.collectAsState(0)
 
         var searchQuery by remember { mutableStateOf("") }
         var selectedCategory by remember { mutableStateOf(SiteCategory.ALL) }
         var showAddDialog by remember { mutableStateOf(false) }
+        var showJsonDialog by remember { mutableStateOf(false) }
+
+        // Startup initialization: Auto-sync from remote or load bundled JSON
+        LaunchedEffect(Unit) {
+            // 1. Auto-sync from remote URL if configured and enabled
+            if (CatalogSyncManager.autoSyncOnLaunch && CatalogSyncManager.remoteUrl.isNotBlank()) {
+                try {
+                    CatalogSyncManager.syncFromRemote(CatalogSyncManager.remoteUrl)
+                } catch (_: Exception) {}
+            }
+
+            // 2. Auto-load bundled sites.json if present and not empty
+            try {
+                val bytes = Res.readBytes("files/sites.json")
+                val json = bytes.decodeToString()
+                if (json.isNotBlank() && json.trim() != "[]") {
+                    siteRepository.importJson(json)
+                }
+            } catch (_: Exception) {
+                // Ignore if empty, missing, or failed to read
+            }
+        }
 
         // Highly optimized memoized filtering
         val filteredSites by remember(searchQuery, selectedCategory, sites) {
@@ -74,9 +103,16 @@ class HomeScreen : Screen {
                 TopAppBar(
                     title = {
                         Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                imageVector = CyberIcons.Logo,
+                                contentDescription = "WatchIt Logo",
+                                tint = Color.Unspecified,
+                                modifier = Modifier.size(28.dp)
+                            )
+                            Spacer(modifier = Modifier.width(10.dp))
                             Text(
                                 text = "WATCHIT",
-                                color = theme.primary,
+                                color = if (theme.isDark) theme.textPrimary else theme.primary,
                                 fontSize = 20.sp,
                                 fontWeight = FontWeight.Black,
                                 letterSpacing = 2.sp
@@ -94,15 +130,6 @@ class HomeScreen : Screen {
                         }
                     },
                     actions = {
-                        // Light / Dark Theme Switcher Button
-                        IconButton(onClick = { ThemeManager.toggle() }) {
-                            Icon(
-                                imageVector = if (theme.isDark) CyberIcons.LightMode else CyberIcons.DarkMode,
-                                contentDescription = if (theme.isDark) "Switch to Light Mode" else "Switch to Dark Mode",
-                                tint = theme.primary
-                            )
-                        }
-
                         // Add Site Dialog Trigger
                         IconButton(onClick = { showAddDialog = true }) {
                             Icon(
@@ -112,27 +139,38 @@ class HomeScreen : Screen {
                             )
                         }
 
-                        // History Badge Button
+                        // Downloads Badge Button
                         BadgedBox(
                             badge = {
-                                if (history.isNotEmpty()) {
+                                if (activeDownloads > 0) {
                                     Badge(
-                                        containerColor = theme.secondary,
-                                        contentColor = Color.White
+                                        containerColor = theme.primary,
+                                        contentColor = Color.Black
                                     ) {
-                                        Text("${history.size}")
+                                        Text("$activeDownloads")
                                     }
                                 }
-                            },
-                            modifier = Modifier.padding(end = 8.dp)
+                            }
                         ) {
-                            IconButton(onClick = { navigator.push(HistoryScreen()) }) {
+                            IconButton(onClick = { navigator.push(DownloadsScreen()) }) {
                                 Icon(
-                                    imageVector = CyberIcons.History,
-                                    contentDescription = "Watch History",
-                                    tint = theme.textPrimary
+                                    imageVector = CyberIcons.Download,
+                                    contentDescription = "Downloads",
+                                    tint = if (activeDownloads > 0) theme.primary else theme.textPrimary
                                 )
                             }
+                        }
+
+                        // Dedicated Settings Button
+                        IconButton(
+                            onClick = { navigator.push(SettingsScreen()) },
+                            modifier = Modifier.padding(end = 4.dp)
+                        ) {
+                            Icon(
+                                imageVector = CyberIcons.Settings,
+                                contentDescription = "Settings & Catalog",
+                                tint = theme.textPrimary
+                            )
                         }
                     },
                     colors = TopAppBarDefaults.topAppBarColors(
@@ -269,7 +307,11 @@ class HomeScreen : Screen {
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Text(
-                                        text = "No websites found matching \"$searchQuery\"",
+                                        text = if (searchQuery.isNotEmpty()) {
+                                            "No websites found matching \"$searchQuery\""
+                                        } else {
+                                            "No websites added yet. Tap '+' to add a site or open Settings to sync your JSON catalog!"
+                                        },
                                         color = theme.textMuted,
                                         fontSize = 14.sp
                                     )
@@ -284,7 +326,8 @@ class HomeScreen : Screen {
                                 SiteCard(
                                     site = site,
                                     onOpen = { onOpenSite(site) },
-                                    onToggleFavorite = { onToggleFav(site.id) }
+                                    onToggleFavorite = { onToggleFav(site.id) },
+                                    onDelete = { siteRepository.deleteCustomSite(site.id) }
                                 )
                             }
                         }
@@ -298,7 +341,19 @@ class HomeScreen : Screen {
                     onDismiss = { showAddDialog = false },
                     onAdd = { newSite ->
                         siteRepository.addCustomSite(newSite)
+                    },
+                    onOpenJsonDialog = {
+                        showJsonDialog = true
                     }
+                )
+            }
+
+            // JSON Import / Export Dialog
+            if (showJsonDialog) {
+                JsonImportExportDialog(
+                    onDismiss = { showJsonDialog = false },
+                    onImport = { siteRepository.importJson(it) },
+                    currentJsonProvider = { siteRepository.exportJson() }
                 )
             }
         }
