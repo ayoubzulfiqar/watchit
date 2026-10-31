@@ -6,6 +6,7 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import com.ayoubzulfiqar.watchit.domain.settings.ThemeMode
 
 @Immutable
 data class WatchItColors(
@@ -46,6 +47,15 @@ val DarkWatchItColors = WatchItColors(
     isDark = true
 )
 
+val AmoledWatchItColors = DarkWatchItColors.copy(
+    background = Color(0xFF000000),
+    surface = Color(0xFF08080C),
+    surfaceVariant = Color(0xFF0F0F14),
+    surfaceHigh = Color(0xFF16161F),
+    border = Color(0xFF1C1C26),
+    borderSubtle = Color(0xFF12121A)
+)
+
 val LightWatchItColors = WatchItColors(
     background = Color(0xFFF8FAFC),     // Crisp Slate 50
     surface = Color(0xFFFFFFFF),        // Pure Snow White
@@ -69,10 +79,11 @@ val LocalWatchItColors = staticCompositionLocalOf { DarkWatchItColors }
 
 // Global reactive theme controller
 object ThemeManager {
-    var isDarkTheme by mutableStateOf(true)
+    var themeMode by mutableStateOf(ThemeMode.DARK)
+    val isDarkTheme: Boolean get() = themeMode != ThemeMode.LIGHT
 
     fun toggle() {
-        isDarkTheme = !isDarkTheme
+        themeMode = if (isDarkTheme) ThemeMode.LIGHT else ThemeMode.DARK
     }
 }
 
@@ -144,7 +155,11 @@ fun WatchItTheme(
     darkTheme: Boolean = ThemeManager.isDarkTheme,
     content: @Composable () -> Unit
 ) {
-    val colors = if (darkTheme) DarkWatchItColors else LightWatchItColors
+    val colors = when (ThemeManager.themeMode) {
+        ThemeMode.LIGHT -> LightWatchItColors
+        ThemeMode.DARK -> DarkWatchItColors
+        ThemeMode.AMOLED -> AmoledWatchItColors
+    }
     val m3ColorScheme = if (darkTheme) DarkM3ColorScheme else LightM3ColorScheme
 
     CompositionLocalProvider(LocalWatchItColors provides colors) {
