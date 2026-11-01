@@ -119,7 +119,7 @@ fun DownloadsView(onBack: () -> Unit) {
                         Icon(
                             imageVector = CyberIcons.ArrowBack,
                             contentDescription = "Back",
-                            tint = theme.textPrimary
+                            tint = theme.primary
                         )
                     }
                 },

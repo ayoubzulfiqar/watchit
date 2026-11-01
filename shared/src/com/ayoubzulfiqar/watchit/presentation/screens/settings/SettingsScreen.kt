@@ -94,7 +94,7 @@ class SettingsScreen : Screen {
                     title = {
                         Text(
                             text = "SETTINGS & ENGINE",
-                            color = theme.textPrimary,
+                            color = theme.primary,
                             fontSize = 17.sp,
                             fontWeight = FontWeight.Bold,
                             letterSpacing = 1.sp

@@ -188,8 +188,8 @@ class HomeScreen : Screen {
                             badge = {
                                 if (history.isNotEmpty()) {
                                     Badge(
-                                        containerColor = theme.secondary,
-                                        contentColor = Color.White
+                                        containerColor = theme.primary,
+                                        contentColor = if (theme.isDark) Color.Black else Color.White
                                     ) {
                                         Text("${history.size}")
                                     }
@@ -206,7 +206,7 @@ class HomeScreen : Screen {
                                 Icon(
                                     imageVector = CyberIcons.History,
                                     contentDescription = "Watch History",
-                                    tint = if (history.isNotEmpty()) theme.secondary else theme.textPrimary
+                                    tint = theme.primary
                                 )
                             }
                         }
@@ -217,7 +217,7 @@ class HomeScreen : Screen {
                                 if (activeDownloads > 0) {
                                     Badge(
                                         containerColor = theme.primary,
-                                        contentColor = Color.Black
+                                        contentColor = if (theme.isDark) Color.Black else Color.White
                                     ) {
                                         Text("$activeDownloads")
                                     }
@@ -232,7 +232,7 @@ class HomeScreen : Screen {
                                 Icon(
                                     imageVector = CyberIcons.Download,
                                     contentDescription = "Downloads",
-                                    tint = if (activeDownloads > 0) theme.primary else theme.textPrimary
+                                    tint = theme.primary
                                 )
                             }
                         }
@@ -249,7 +249,7 @@ class HomeScreen : Screen {
                             Icon(
                                 imageVector = CyberIcons.Settings,
                                 contentDescription = "Settings & Catalog",
-                                tint = theme.textPrimary
+                                tint = theme.primary
                             )
                         }
                     },
