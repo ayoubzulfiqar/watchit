@@ -60,7 +60,28 @@ data class BackupRestoreStats(
     val mirrorsRestored: Int
 )
 
+@Serializable
+data class SavedPreferences(
+    val isGlobalShieldEnabled: Boolean = true,
+    val isAggressivePopupBlocking: Boolean = true,
+    val isCosmeticFiltering: Boolean = true,
+    val totalBlockedCounter: Long = 0L,
+    val isAutoSniffEnabled: Boolean = true,
+    val defaultPlayerMode: PlayerMode = PlayerMode.IN_APP_CYBER,
+    val isBackgroundAudioEnabled: Boolean = false,
+    val floatingSnifferButton: FloatingButtonMode = FloatingButtonMode.ONLY_WHEN_STREAM_FOUND,
+    val downloadOverWifiOnly: Boolean = false,
+    val maxConcurrentDownloads: Int = 3,
+    val notifyOnCompletion: Boolean = true,
+    val autoRetryFailedDownloads: Boolean = true,
+    val defaultUserAgentMode: UserAgentType = UserAgentType.MOBILE,
+    val themeMode: ThemeMode = ThemeMode.DARK
+)
+
 object AppSettings {
+
+    private const val KEY_PREFS = "watchit_saved_preferences_payload"
+    private const val KEY_MIRRORS = "watchit_saved_mirrors_payload"
 
     private val json = Json {
         ignoreUnknownKeys = true
@@ -79,10 +100,12 @@ object AppSettings {
 
     fun incrementBlockedCounter(count: Long = 1) {
         totalBlockedCounter += count
+        persistSettings()
     }
 
     fun resetBlockedCounter() {
         totalBlockedCounter = 0L
+        persistSettings()
     }
 
     // 2. VIDEO SNIFFER & STREAM PLAYER
@@ -120,6 +143,65 @@ object AppSettings {
         )
     )
 
+    init {
+        loadPersistedSettings()
+    }
+
+    fun loadPersistedSettings() {
+        try {
+            val prefsStr = com.ayoubzulfiqar.watchit.data.local.PlatformStorage.loadString(KEY_PREFS)
+            if (!prefsStr.isNullOrBlank()) {
+                val p = json.decodeFromString<SavedPreferences>(prefsStr)
+                isGlobalShieldEnabled = p.isGlobalShieldEnabled
+                isAggressivePopupBlocking = p.isAggressivePopupBlocking
+                isCosmeticFiltering = p.isCosmeticFiltering
+                totalBlockedCounter = p.totalBlockedCounter
+                isAutoSniffEnabled = p.isAutoSniffEnabled
+                defaultPlayerMode = p.defaultPlayerMode
+                isBackgroundAudioEnabled = p.isBackgroundAudioEnabled
+                floatingSnifferButton = p.floatingSnifferButton
+                downloadOverWifiOnly = p.downloadOverWifiOnly
+                maxConcurrentDownloads = p.maxConcurrentDownloads
+                notifyOnCompletion = p.notifyOnCompletion
+                autoRetryFailedDownloads = p.autoRetryFailedDownloads
+                defaultUserAgentMode = p.defaultUserAgentMode
+                themeMode = p.themeMode
+                com.ayoubzulfiqar.watchit.presentation.theme.ThemeManager.themeMode = p.themeMode
+            }
+
+            val mirrorsStr = com.ayoubzulfiqar.watchit.data.local.PlatformStorage.loadString(KEY_MIRRORS)
+            if (!mirrorsStr.isNullOrBlank()) {
+                val m = json.decodeFromString<List<RemoteCatalogMirror>>(mirrorsStr)
+                if (m.isNotEmpty()) {
+                    savedMirrors = m
+                }
+            }
+        } catch (_: Exception) {}
+    }
+
+    fun persistSettings() {
+        try {
+            val payload = SavedPreferences(
+                isGlobalShieldEnabled = isGlobalShieldEnabled,
+                isAggressivePopupBlocking = isAggressivePopupBlocking,
+                isCosmeticFiltering = isCosmeticFiltering,
+                totalBlockedCounter = totalBlockedCounter,
+                isAutoSniffEnabled = isAutoSniffEnabled,
+                defaultPlayerMode = defaultPlayerMode,
+                isBackgroundAudioEnabled = isBackgroundAudioEnabled,
+                floatingSnifferButton = floatingSnifferButton,
+                downloadOverWifiOnly = downloadOverWifiOnly,
+                maxConcurrentDownloads = maxConcurrentDownloads,
+                notifyOnCompletion = notifyOnCompletion,
+                autoRetryFailedDownloads = autoRetryFailedDownloads,
+                defaultUserAgentMode = defaultUserAgentMode,
+                themeMode = themeMode
+            )
+            com.ayoubzulfiqar.watchit.data.local.PlatformStorage.saveString(KEY_PREFS, json.encodeToString(payload))
+            com.ayoubzulfiqar.watchit.data.local.PlatformStorage.saveString(KEY_MIRRORS, json.encodeToString(savedMirrors))
+        } catch (_: Exception) {}
+    }
+
     fun addMirror(name: String, url: String) {
         val cleanName = name.trim().ifBlank { "Remote Mirror ${savedMirrors.size + 1}" }
         val cleanUrl = url.trim()
@@ -131,16 +213,19 @@ object AppSettings {
             isPrimary = savedMirrors.isEmpty()
         )
         savedMirrors = savedMirrors + newMirror
+        persistSettings()
     }
 
     fun deleteMirror(id: String) {
         savedMirrors = savedMirrors.filterNot { it.id == id }
+        persistSettings()
     }
 
     fun setPrimaryMirror(id: String) {
         savedMirrors = savedMirrors.map {
             it.copy(isPrimary = (it.id == id))
         }
+        persistSettings()
     }
 
     fun updateMirrorSyncInfo(id: String, count: Int) {
@@ -149,6 +234,7 @@ object AppSettings {
                 it.copy(lastSyncedTime = 1730370000000L, siteCount = count)
             } else it
         }
+        persistSettings()
     }
 
     // 7. DIAGNOSTIC NETWORK LATENCY TEST
@@ -208,6 +294,7 @@ object AppSettings {
             if (payload.mirrors.isNotEmpty()) {
                 savedMirrors = payload.mirrors
                 mirrorsRestored = payload.mirrors.size
+                persistSettings()
             }
 
             Result.success(

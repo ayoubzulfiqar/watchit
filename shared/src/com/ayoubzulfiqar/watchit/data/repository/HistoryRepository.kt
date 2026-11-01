@@ -1,20 +1,46 @@
 package com.ayoubzulfiqar.watchit.data.repository
 
+import com.ayoubzulfiqar.watchit.data.local.PlatformStorage
 import com.ayoubzulfiqar.watchit.domain.model.WatchHistory
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 
 class HistoryRepository {
 
-    private val _historyFlow = MutableStateFlow<List<WatchHistory>>(emptyList())
-    val historyFlow: StateFlow<List<WatchHistory>> = _historyFlow.asStateFlow()
+    companion object {
+        private const val KEY_HISTORY = "watchit_watch_history_list"
+        private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
-    init {
-        // Seed initial history entries; starts empty for a clean slate
-        _historyFlow.value = emptyList()
+        private val _historyFlow = MutableStateFlow<List<WatchHistory>>(emptyList())
+        val historyFlow: StateFlow<List<WatchHistory>> = _historyFlow.asStateFlow()
+
+        init {
+            loadPersistedHistory()
+        }
+
+        fun loadPersistedHistory() {
+            try {
+                val saved = PlatformStorage.loadString(KEY_HISTORY)
+                if (!saved.isNullOrBlank()) {
+                    val list = json.decodeFromString<List<WatchHistory>>(saved)
+                    _historyFlow.value = list
+                }
+            } catch (_: Exception) {}
+        }
+
+        private fun persistHistory() {
+            try {
+                val str = json.encodeToString(_historyFlow.value)
+                PlatformStorage.saveString(KEY_HISTORY, str)
+            } catch (_: Exception) {}
+        }
     }
+
+    val historyFlow: StateFlow<List<WatchHistory>> = Companion.historyFlow
 
     fun getRecentHistory(limit: Int = 10): List<WatchHistory> {
         return _historyFlow.value.take(limit)
@@ -39,7 +65,7 @@ class HistoryRepository {
             siteName = siteName,
             videoTitle = cleanTitle,
             videoUrl = url,
-            timestamp = 1730370000000L, // Current timestamp
+            timestamp = 1730370000000L,
             faviconUrl = faviconUrl,
             watchProgress = progress
         )
@@ -50,13 +76,16 @@ class HistoryRepository {
             mutable.add(0, item)
             mutable
         }
+        persistHistory()
     }
 
     fun deleteHistory(id: String) {
         _historyFlow.update { current -> current.filterNot { it.id == id } }
+        persistHistory()
     }
 
     fun clearAll() {
         _historyFlow.update { emptyList() }
+        persistHistory()
     }
 }

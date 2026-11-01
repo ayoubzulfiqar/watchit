@@ -9,13 +9,26 @@ import com.ayoubzulfiqar.watchit.data.repository.SiteRepository
 
 object CatalogSyncManager {
 
+    private const val KEY_SYNC_URL = "watchit_sync_remote_url"
+    private const val KEY_AUTO_SYNC = "watchit_auto_sync_on_launch"
+
     private val siteRepository = SiteRepository()
 
-    var remoteUrl by mutableStateOf("")
-    var autoSyncOnLaunch by mutableStateOf(false)
+    var remoteUrl by mutableStateOf(PlatformStorage.loadString(KEY_SYNC_URL) ?: "")
+    var autoSyncOnLaunch by mutableStateOf(PlatformStorage.loadString(KEY_AUTO_SYNC)?.toBooleanStrictOrNull() ?: false)
     var isSyncing by mutableStateOf(false)
     var lastSyncMessage by mutableStateOf<String?>(null)
     var lastSyncIsError by mutableStateOf(false)
+
+    fun updateRemoteUrl(url: String) {
+        remoteUrl = url
+        PlatformStorage.saveString(KEY_SYNC_URL, url)
+    }
+
+    fun updateAutoSync(enabled: Boolean) {
+        autoSyncOnLaunch = enabled
+        PlatformStorage.saveString(KEY_AUTO_SYNC, enabled.toString())
+    }
 
     /**
      * Synchronizes the site catalog from a remote JSON URL (GitHub, Google Drive, direct HTTP).
@@ -48,7 +61,7 @@ object CatalogSyncManager {
 
         if (importResult.isSuccess) {
             val count = importResult.getOrNull() ?: 0
-            remoteUrl = cleanUrl
+            updateRemoteUrl(cleanUrl)
             lastSyncMessage = "Successfully synced $count websites from remote!"
             lastSyncIsError = false
         } else {

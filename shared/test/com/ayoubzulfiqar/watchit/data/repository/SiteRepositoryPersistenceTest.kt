@@ -1,0 +1,92 @@
+package com.ayoubzulfiqar.watchit.data.repository
+
+import com.ayoubzulfiqar.watchit.domain.model.SiteConfig
+import kotlin.test.BeforeTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+class SiteRepositoryPersistenceTest {
+
+    private val repository = SiteRepository()
+
+    @BeforeTest
+    fun setUp() {
+        repository.clearAllCustomSites()
+    }
+
+    @Test
+    fun testImportAndPersistenceAcrossReload() {
+        val json1 = """
+            [
+              {
+                "name": "Site One",
+                "url": "https://site-one.com"
+              }
+            ]
+        """.trimIndent()
+
+        val importRes = repository.importJson(json1)
+        assertTrue(importRes.isSuccess)
+        assertEquals(1, importRes.getOrNull())
+        assertEquals(1, repository.getAllSites().size)
+
+        // Simulate new app process by reloading persisted data
+        SiteRepository.loadPersistedData()
+        val allSites = repository.getAllSites()
+        assertEquals(1, allSites.size)
+        assertEquals("Site One", allSites[0].name)
+        assertEquals("https://site-one.com", allSites[0].url)
+    }
+
+    @Test
+    fun testMultipleJsonImportsAccumulateWithoutOverwriting() {
+        val json1 = """
+            [
+              { "name": "Site 1", "url": "https://site1.com" },
+              { "name": "Site 2", "url": "https://site2.com" }
+            ]
+        """.trimIndent()
+
+        val json2 = """
+            [
+              { "name": "Site 3", "url": "https://site3.com" },
+              { "name": "Site 4", "url": "https://site4.com" }
+            ]
+        """.trimIndent()
+
+        repository.importJson(json1)
+        repository.importJson(json2)
+
+        assertEquals(4, repository.getAllSites().size)
+
+        // Simulate app restart
+        SiteRepository.loadPersistedData()
+        val sites = repository.getAllSites()
+        assertEquals(4, sites.size)
+        val names = sites.map { it.name }.toSet()
+        assertTrue(names.contains("Site 1"))
+        assertTrue(names.contains("Site 2"))
+        assertTrue(names.contains("Site 3"))
+        assertTrue(names.contains("Site 4"))
+    }
+
+    @Test
+    fun testFavoriteTogglePersistsAcrossReload() {
+        val site = SiteConfig(
+            id = "test_fav_site",
+            name = "Fav Site",
+            url = "https://fav.com"
+        )
+        repository.addCustomSite(site)
+        repository.toggleFavorite("test_fav_site")
+
+        val stored = repository.getSiteById("test_fav_site")
+        assertTrue(stored?.isFavorite == true)
+
+        // Reload from storage
+        SiteRepository.loadPersistedData()
+        val reloaded = repository.getSiteById("test_fav_site")
+        assertTrue(reloaded?.isFavorite == true)
+    }
+}

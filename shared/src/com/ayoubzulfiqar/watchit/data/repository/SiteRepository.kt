@@ -1,6 +1,7 @@
 package com.ayoubzulfiqar.watchit.data.repository
 
 import com.ayoubzulfiqar.watchit.data.catalog.DefaultCatalog
+import com.ayoubzulfiqar.watchit.data.local.PlatformStorage
 import com.ayoubzulfiqar.watchit.data.parser.SiteJsonParser
 import com.ayoubzulfiqar.watchit.domain.model.SiteCategory
 import com.ayoubzulfiqar.watchit.domain.model.SiteConfig
@@ -8,10 +9,20 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 
 class SiteRepository {
 
     companion object {
+        private const val KEY_CUSTOM_SITES = "watchit_custom_sites_catalog"
+        private const val KEY_FAVORITES = "watchit_favorite_site_ids"
+
+        private val json = Json {
+            ignoreUnknownKeys = true
+            encodeDefaults = true
+        }
+
         private val customSites = mutableListOf<SiteConfig>()
         private val favoriteIds = mutableSetOf<String>()
 
@@ -19,7 +30,36 @@ class SiteRepository {
         val sitesFlow: StateFlow<List<SiteConfig>> = _sitesFlow.asStateFlow()
 
         init {
+            loadPersistedData()
             refreshSites()
+        }
+
+        fun loadPersistedData() {
+            try {
+                val savedSitesJson = PlatformStorage.loadString(KEY_CUSTOM_SITES)
+                if (!savedSitesJson.isNullOrBlank()) {
+                    val parsed = SiteJsonParser.parseSites(savedSitesJson).getOrNull()
+                    if (parsed != null && parsed.isNotEmpty()) {
+                        customSites.clear()
+                        customSites.addAll(parsed)
+                    }
+                }
+                val savedFavsJson = PlatformStorage.loadString(KEY_FAVORITES)
+                if (!savedFavsJson.isNullOrBlank()) {
+                    val favList = json.decodeFromString<List<String>>(savedFavsJson)
+                    favoriteIds.clear()
+                    favoriteIds.addAll(favList)
+                }
+            } catch (_: Exception) {}
+        }
+
+        private fun persistData() {
+            try {
+                val serialized = SiteJsonParser.serializeSites(customSites)
+                PlatformStorage.saveString(KEY_CUSTOM_SITES, serialized)
+                val serializedFavs = json.encodeToString(favoriteIds.toList())
+                PlatformStorage.saveString(KEY_FAVORITES, serializedFavs)
+            } catch (_: Exception) {}
         }
 
         private fun refreshSites() {
@@ -71,6 +111,7 @@ class SiteRepository {
             favoriteIds.add(siteId)
         }
         refreshSites()
+        persistData()
     }
 
     fun addCustomSite(site: SiteConfig) {
@@ -83,18 +124,21 @@ class SiteRepository {
         customSites.removeAll { it.id == custom.id }
         customSites.add(0, custom)
         refreshSites()
+        persistData()
     }
 
     fun deleteCustomSite(siteId: String) {
         customSites.removeAll { it.id == siteId }
         favoriteIds.remove(siteId)
         refreshSites()
+        persistData()
     }
 
     fun clearAllCustomSites() {
         customSites.clear()
         favoriteIds.clear()
         refreshSites()
+        persistData()
     }
 
     fun importJson(jsonString: String): Result<Int> {
@@ -107,6 +151,7 @@ class SiteRepository {
                 count++
             }
             refreshSites()
+            persistData()
             count
         }
     }
