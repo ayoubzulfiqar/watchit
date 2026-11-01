@@ -5,6 +5,9 @@ import androidx.compose.runtime.Composable
 expect object PlatformStorage {
     fun readTextFromFile(path: String): Result<String>
     fun getCommonDownloadPaths(): List<String>
+    fun saveString(key: String, value: String)
+    fun loadString(key: String): String?
+    fun removeString(key: String)
 }
 
 @Composable

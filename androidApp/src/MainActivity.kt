@@ -14,6 +14,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        com.ayoubzulfiqar.watchit.data.local.PlatformStorage.init(this)
         com.ayoubzulfiqar.watchit.player.PlatformMediaHandler.init(this)
         com.ayoubzulfiqar.watchit.player.PlatformDownloader.init(this)
         hideStatusBar()

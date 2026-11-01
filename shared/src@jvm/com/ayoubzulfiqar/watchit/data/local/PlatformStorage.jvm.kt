@@ -7,6 +7,20 @@ import javax.swing.filechooser.FileNameExtensionFilter
 
 actual object PlatformStorage {
 
+    private val memoryStore = java.util.concurrent.ConcurrentHashMap<String, String>()
+
+    actual fun saveString(key: String, value: String) {
+        memoryStore[key] = value
+    }
+
+    actual fun loadString(key: String): String? {
+        return memoryStore[key]
+    }
+
+    actual fun removeString(key: String) {
+        memoryStore.remove(key)
+    }
+
     actual fun readTextFromFile(path: String): Result<String> {
         return runCatching {
             val file = File(path)
