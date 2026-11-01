@@ -27,6 +27,7 @@ import com.ayoubzulfiqar.watchit.domain.download.DownloadRepository
 import com.ayoubzulfiqar.watchit.domain.model.SiteCategory
 import com.ayoubzulfiqar.watchit.domain.model.SiteConfig
 import com.ayoubzulfiqar.watchit.presentation.components.AddSiteDialog
+import com.ayoubzulfiqar.watchit.presentation.components.CategoryChipData
 import com.ayoubzulfiqar.watchit.presentation.components.CategoryFilterRow
 import com.ayoubzulfiqar.watchit.presentation.components.ContinueWatchingRail
 import com.ayoubzulfiqar.watchit.presentation.components.JsonImportExportDialog
@@ -61,6 +62,54 @@ class HomeScreen : Screen {
         var selectedCategory by remember { mutableStateOf(SiteCategory.ALL) }
         var showAddDialog by remember { mutableStateOf(false) }
         var showJsonDialog by remember { mutableStateOf(false) }
+
+        // Dynamically extract categories from catalog sites with exact counts
+        // Memoized with derivedStateOf so O(N) aggregation only computes when sites change
+        val categoryChips by remember(sites) {
+            derivedStateOf {
+                val chips = mutableListOf<CategoryChipData>()
+                // 1. All Sites chip with total site count
+                chips.add(CategoryChipData(id = SiteCategory.ALL, label = "All Sites", count = sites.size))
+
+                // 2. Single-pass O(N) aggregation: group by unified formatted label
+                val categoryMap = LinkedHashMap<String, Pair<String, Int>>()
+                for (site in sites) {
+                    val cat = site.category.trim()
+                    if (cat.isNotBlank() && !cat.equals(SiteCategory.ALL, ignoreCase = true)) {
+                        val formattedLabel = SiteCategory.formatLabel(cat)
+                        val normalizedKey = formattedLabel.lowercase()
+                        val existing = categoryMap[normalizedKey]
+                        if (existing == null) {
+                            categoryMap[normalizedKey] = Pair(formattedLabel, 1)
+                        } else {
+                            categoryMap[normalizedKey] = Pair(existing.first, existing.second + 1)
+                        }
+                    }
+                }
+
+                // 3. Sort discovered categories by count descending, then by formatted label
+                val discovered = categoryMap.values.map { (displayLabel, count) ->
+                    CategoryChipData(
+                        id = displayLabel,
+                        label = displayLabel,
+                        count = count
+                    )
+                }.sortedWith(
+                    compareByDescending<CategoryChipData> { it.count }
+                        .thenBy { it.label }
+                )
+
+                chips.addAll(discovered)
+                chips
+            }
+        }
+
+        // Auto-reset category selection if the selected category is no longer present in catalog
+        LaunchedEffect(categoryChips) {
+            if (selectedCategory != SiteCategory.ALL && categoryChips.none { it.id.equals(selectedCategory, ignoreCase = true) }) {
+                selectedCategory = SiteCategory.ALL
+            }
+        }
 
         // Startup initialization: Auto-sync from remote or load bundled JSON
         LaunchedEffect(Unit) {
@@ -285,11 +334,14 @@ class HomeScreen : Screen {
                         }
 
                         // 3. Category Filter Chips Header
-                        item(span = { GridItemSpan(maxLineSpan) }, contentType = "categories") {
-                            CategoryFilterRow(
-                                selectedCategory = selectedCategory,
-                                onSelect = { selectedCategory = it }
-                            )
+                        if (categoryChips.size > 1 || sites.isNotEmpty()) {
+                            item(span = { GridItemSpan(maxLineSpan) }, contentType = "categories") {
+                                CategoryFilterRow(
+                                    categories = categoryChips,
+                                    selectedCategoryId = selectedCategory,
+                                    onSelect = { selectedCategory = it }
+                                )
+                            }
                         }
 
                         // 4. Section Counter Header

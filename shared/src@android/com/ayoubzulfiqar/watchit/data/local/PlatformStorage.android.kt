@@ -45,26 +45,48 @@ actual object PlatformStorage {
     actual fun readTextFromFile(path: String): Result<String> {
         return runCatching {
             val file = File(path)
-            if (file.exists()) {
+            if (file.exists() && file.canRead()) {
                 return@runCatching file.readText()
             }
             // Try checking inside external storage Download directory if path is relative
             val downloadDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
             val candidate = File(downloadDir, path)
-            if (candidate.exists()) {
+            if (candidate.exists() && candidate.canRead()) {
                 return@runCatching candidate.readText()
             }
-            throw IllegalArgumentException("File not found at: $path")
+            // Check app-specific external files dir (never requires runtime permissions)
+            appContext?.getExternalFilesDir(null)?.let { extDir ->
+                val extCandidate = File(extDir, path.substringAfterLast('/'))
+                if (extCandidate.exists() && extCandidate.canRead()) {
+                    return@runCatching extCandidate.readText()
+                }
+            }
+            // Check app-specific internal files dir
+            appContext?.filesDir?.let { intDir ->
+                val intCandidate = File(intDir, path.substringAfterLast('/'))
+                if (intCandidate.exists() && intCandidate.canRead()) {
+                    return@runCatching intCandidate.readText()
+                }
+            }
+            if (file.exists()) {
+                // If it exists but canRead() is false, try reading anyway
+                return@runCatching file.readText()
+            }
+            throw IllegalArgumentException("File not found or inaccessible at: $path")
         }
     }
 
     actual fun getCommonDownloadPaths(): List<String> {
         val downloadDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)?.absolutePath ?: "/sdcard/Download"
-        return listOf(
+        val extAppDir = appContext?.getExternalFilesDir(null)?.absolutePath
+        val paths = mutableListOf(
             "$downloadDir/sites.json",
-            "/sdcard/Download/sites.json",
-            "/storage/emulated/0/Download/sites.json"
+            "/sdcard/Download/sites.json"
         )
+        if (extAppDir != null) {
+            paths.add(0, "$extAppDir/sites.json")
+        }
+        return paths
     }
 }
 

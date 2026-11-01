@@ -158,4 +158,47 @@ class SiteJsonParserTest {
         assertTrue(restored.isFavorite)
         assertTrue(restored.isCustom)
     }
+
+    @Test
+    fun testDynamicArbitraryCategoriesFromJson() {
+        val json = """
+            [
+              {"name": "Manga Dex", "url": "https://mangadex.org", "category": "Manga"},
+              {"name": "Drama Wave", "url": "https://dramawave.tv", "category": "Korean Drama"},
+              {"name": "ESPN Stream", "url": "https://espn.com", "category": "Sports Live"},
+              {"name": "Indie Games", "url": "https://itch.io", "category": "Gaming"}
+            ]
+        """.trimIndent()
+
+        val result = SiteJsonParser.parseSites(json)
+        assertTrue(result.isSuccess)
+        val sites = result.getOrThrow()
+        assertEquals(4, sites.size)
+
+        assertEquals("Manga", sites[0].category)
+        assertEquals("Korean Drama", sites[1].category)
+        assertEquals("Sports Live", sites[2].category)
+        assertEquals("Gaming", sites[3].category)
+    }
+
+    @Test
+    fun test100PlusUniqueCategoriesScale() {
+        val totalCategories = 150
+        val jsonBuilder = StringBuilder("[")
+        for (i in 1..totalCategories) {
+            if (i > 1) jsonBuilder.append(",")
+            jsonBuilder.append("""{"name":"Site $i","url":"https://site$i.org","category":"Category_$i"}""")
+        }
+        jsonBuilder.append("]")
+
+        val result = SiteJsonParser.parseSites(jsonBuilder.toString())
+        assertTrue(result.isSuccess)
+        val sites = result.getOrThrow()
+        assertEquals(150, sites.size)
+
+        val uniqueCategories = sites.map { it.category }.distinct()
+        assertEquals(150, uniqueCategories.size)
+        assertEquals("Category_1", sites.first().category)
+        assertEquals("Category_150", sites.last().category)
+    }
 }

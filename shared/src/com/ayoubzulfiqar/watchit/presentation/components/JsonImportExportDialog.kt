@@ -202,14 +202,34 @@ fun JsonImportExportDialog(
                                 inputJson = """
                                     [
                                       {
-                                        "name": "Sample Anime",
-                                        "url": "https://animex.one",
-                                        "category": "ANIME"
+                                        "name": "Crunchy Anime",
+                                        "url": "https://crunchyroll.com",
+                                        "category": "Anime Streams"
                                       },
                                       {
-                                        "name": "Sample Video",
-                                        "url": "https://www.tiktok.com",
-                                        "category": "VIDEO_SOCIAL"
+                                        "name": "Manga Dex",
+                                        "url": "https://mangadex.org",
+                                        "category": "Manga"
+                                      },
+                                      {
+                                        "name": "Viki Rakuten",
+                                        "url": "https://viki.com",
+                                        "category": "Korean Drama"
+                                      },
+                                      {
+                                        "name": "Twitch Gaming",
+                                        "url": "https://twitch.tv",
+                                        "category": "Gaming"
+                                      },
+                                      {
+                                        "name": "ESPN Live",
+                                        "url": "https://espn.com",
+                                        "category": "Sports Live"
+                                      },
+                                      {
+                                        "name": "TechCrunch",
+                                        "url": "https://techcrunch.com",
+                                        "category": "Tech News"
                                       }
                                     ]
                                 """.trimIndent()

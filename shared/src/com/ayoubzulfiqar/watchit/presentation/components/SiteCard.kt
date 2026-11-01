@@ -37,11 +37,21 @@ fun SiteCard(
     }
 
     val categoryColor = remember(site.category, themeColors) {
-        when (site.category) {
+        when (site.category.uppercase()) {
             SiteCategory.VIDEO_SOCIAL -> themeColors.primary
             SiteCategory.ANIME -> themeColors.secondary
             SiteCategory.CUSTOM -> themeColors.accentGreen
-            else -> themeColors.textSecondary
+            else -> {
+                val palette = listOf(
+                    themeColors.primary,
+                    themeColors.secondary,
+                    themeColors.accentGreen,
+                    themeColors.accentAmber,
+                    themeColors.accentPink
+                )
+                val index = (site.category.hashCode() and 0x7FFFFFFF) % palette.size
+                palette[index]
+            }
         }
     }
 
@@ -140,10 +150,12 @@ fun SiteCard(
         ) {
             // Category Chip
             Text(
-                text = site.category.name.lowercase().replace("_", "/"),
+                text = SiteCategory.formatLabel(site.category),
                 color = categoryColor,
                 fontSize = 9.5.sp,
                 fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
                 modifier = Modifier
                     .background(categoryColor.copy(alpha = 0.12f), RoundedCornerShape(4.dp))
                     .padding(horizontal = 5.dp, vertical = 2.dp)

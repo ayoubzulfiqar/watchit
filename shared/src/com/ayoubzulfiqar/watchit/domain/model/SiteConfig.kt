@@ -3,14 +3,34 @@ package com.ayoubzulfiqar.watchit.domain.model
 import androidx.compose.runtime.Immutable
 import kotlinx.serialization.Serializable
 
-@Serializable
-enum class SiteCategory {
-    ALL,
-    ANIME,
-    VIDEO_SOCIAL,
-    STREAMING,
-    MATURE,
-    CUSTOM
+object SiteCategory {
+    const val ALL = "ALL"
+    const val ANIME = "ANIME"
+    const val VIDEO_SOCIAL = "VIDEO_SOCIAL"
+    const val STREAMING = "STREAMING"
+    const val MATURE = "MATURE"
+    const val CUSTOM = "CUSTOM"
+
+    fun formatLabel(category: String): String {
+        val clean = category.trim()
+        if (clean.isBlank() || clean.equals(ALL, ignoreCase = true)) return "All Sites"
+        return when (clean.uppercase()) {
+            VIDEO_SOCIAL -> "Video & Social"
+            ANIME -> "Anime Streams"
+            STREAMING -> "Streaming Portals"
+            CUSTOM -> "Custom Sites"
+            MATURE -> "Mature"
+            else -> {
+                clean.replace("_", " ")
+                    .replace("-", " ")
+                    .split(" ")
+                    .filter { it.isNotBlank() }
+                    .joinToString(" ") { word ->
+                        word.replaceFirstChar { if (it.isLowerCase()) it.titlecase() else it.toString() }
+                    }
+            }
+        }
+    }
 }
 
 @Serializable
@@ -27,7 +47,7 @@ data class SiteConfig(
     val name: String = "",
     val url: String = "",
     val domain: String = extractDomain(url),
-    val category: SiteCategory = SiteCategory.CUSTOM,
+    val category: String = SiteCategory.CUSTOM,
     val logoUrl: String = "",
     val hideSelectors: List<String> = emptyList(),
     val safeCdnDomains: List<String> = emptyList(),

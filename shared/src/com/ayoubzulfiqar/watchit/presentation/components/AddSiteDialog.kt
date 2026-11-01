@@ -28,7 +28,7 @@ fun AddSiteDialog(
     val theme = WatchItTheme.colors
     var name by remember { mutableStateOf("") }
     var url by remember { mutableStateOf("") }
-    var selectedCategory by remember { mutableStateOf(SiteCategory.CUSTOM) }
+    var categoryInput by remember { mutableStateOf("") }
     var adBlockEnabled by remember { mutableStateOf(true) }
 
     Dialog(onDismissRequest = onDismiss) {
@@ -71,6 +71,23 @@ fun AddSiteDialog(
                     value = url,
                     onValueChange = { url = it },
                     label = { Text("Homepage URL (https://...)") },
+                    singleLine = true,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = theme.primary,
+                        unfocusedBorderColor = theme.border,
+                        focusedLabelColor = theme.primary,
+                        unfocusedLabelColor = theme.textSecondary,
+                        focusedTextColor = theme.textPrimary,
+                        unfocusedTextColor = theme.textPrimary
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                OutlinedTextField(
+                    value = categoryInput,
+                    onValueChange = { categoryInput = it },
+                    placeholder = { Text("Category (Optional, e.g. Anime, Sports)") },
+                    label = { Text("Category") },
                     singleLine = true,
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedBorderColor = theme.primary,
@@ -150,12 +167,13 @@ fun AddSiteDialog(
                                         "https://$trimmedUrl"
                                     }
                                     val domain = SiteConfig.extractDomain(cleanUrl)
+                                    val finalCategory = categoryInput.trim().ifBlank { SiteCategory.CUSTOM }
                                     val site = SiteConfig(
                                         id = "custom_${cleanUrl.hashCode()}",
                                         name = trimmedName,
                                         url = cleanUrl,
                                         domain = domain,
-                                        category = selectedCategory,
+                                        category = finalCategory,
                                         isAdBlockEnabled = adBlockEnabled,
                                         isCustom = true
                                     )

@@ -36,12 +36,19 @@ object SiteJsonParser {
                 val domain = if (raw.domain.isNotBlank()) raw.domain else SiteConfig.extractDomain(cleanUrl)
                 val id = if (raw.id.isNotBlank()) raw.id else "custom_${cleanUrl.hashCode()}"
 
+                val parsedCat = raw.category.trim()
+                val finalCategory = if (parsedCat.isBlank() || parsedCat.equals(SiteCategory.ALL, ignoreCase = true)) {
+                    SiteCategory.CUSTOM
+                } else {
+                    parsedCat
+                }
+
                 raw.copy(
                     id = id,
                     name = raw.name.ifBlank { domain },
                     url = cleanUrl,
                     domain = domain,
-                    category = if (raw.category == SiteCategory.ALL) SiteCategory.CUSTOM else raw.category,
+                    category = finalCategory,
                     isCustom = true
                 )
             }

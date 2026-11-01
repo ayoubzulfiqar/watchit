@@ -80,13 +80,15 @@ class SiteRepository {
         return _sitesFlow.value.find { it.id == id }
     }
 
-    fun searchSites(query: String, category: SiteCategory = SiteCategory.ALL): List<SiteConfig> {
+    fun searchSites(query: String, category: String = SiteCategory.ALL): List<SiteConfig> {
         val cleanQuery = query.trim().lowercase()
+        val cleanCategory = category.trim()
         return _sitesFlow.value.filter { site ->
-            val matchesCategory = when (category) {
-                SiteCategory.ALL -> true
-                SiteCategory.CUSTOM -> site.isCustom
-                else -> site.category == category
+            val matchesCategory = when {
+                cleanCategory.isEmpty() || cleanCategory.equals(SiteCategory.ALL, ignoreCase = true) -> true
+                cleanCategory.equals(SiteCategory.CUSTOM, ignoreCase = true) -> site.isCustom || site.category.equals(SiteCategory.CUSTOM, ignoreCase = true)
+                else -> site.category.equals(cleanCategory, ignoreCase = true) ||
+                        SiteCategory.formatLabel(site.category).equals(cleanCategory, ignoreCase = true)
             }
 
             val matchesQuery = if (cleanQuery.isEmpty()) {
@@ -94,7 +96,8 @@ class SiteRepository {
             } else {
                 site.name.lowercase().contains(cleanQuery) ||
                         site.domain.lowercase().contains(cleanQuery) ||
-                        site.url.lowercase().contains(cleanQuery)
+                        site.url.lowercase().contains(cleanQuery) ||
+                        site.category.lowercase().contains(cleanQuery)
             }
 
             matchesCategory && matchesQuery
@@ -116,9 +119,11 @@ class SiteRepository {
 
     fun addCustomSite(site: SiteConfig) {
         val cleanDomain = if (site.domain.isNotBlank()) site.domain else SiteConfig.extractDomain(site.url)
+        val cleanCat = site.category.trim()
+        val finalCategory = if (cleanCat.isNotBlank() && !cleanCat.equals(SiteCategory.ALL, ignoreCase = true)) cleanCat else SiteCategory.CUSTOM
         val custom = site.copy(
             domain = cleanDomain,
-            category = SiteCategory.CUSTOM,
+            category = finalCategory,
             isCustom = true
         )
         customSites.removeAll { it.id == custom.id }
