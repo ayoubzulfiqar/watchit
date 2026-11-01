@@ -18,6 +18,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import cafe.adriel.voyager.core.screen.Screen
+import cafe.adriel.voyager.core.screen.ScreenKey
+import cafe.adriel.voyager.core.screen.uniqueScreenKey
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import com.ayoubzulfiqar.watchit.data.repository.HistoryRepository
@@ -27,6 +29,8 @@ import com.ayoubzulfiqar.watchit.presentation.theme.CyberIcons
 import com.ayoubzulfiqar.watchit.presentation.theme.WatchItTheme
 
 class HistoryScreen : Screen {
+
+    override val key: ScreenKey = uniqueScreenKey
 
     @OptIn(ExperimentalMaterial3Api::class)
     @Composable
@@ -50,7 +54,7 @@ class HistoryScreen : Screen {
                         )
                     },
                     navigationIcon = {
-                        IconButton(onClick = { navigator.pop() }) {
+                        IconButton(onClick = { if (navigator.canPop) navigator.pop() }) {
                             Icon(
                                 imageVector = CyberIcons.ArrowBack,
                                 contentDescription = "Back",
@@ -112,12 +116,14 @@ class HistoryScreen : Screen {
                         HistoryCard(
                             item = item,
                             onClick = {
-                                navigator.push(
-                                    PlayerScreen(
-                                        siteId = item.siteId,
-                                        initialUrl = item.videoUrl
+                                if (navigator.lastItem !is PlayerScreen) {
+                                    navigator.push(
+                                        PlayerScreen(
+                                            siteId = item.siteId,
+                                            initialUrl = item.videoUrl
+                                        )
                                     )
-                                )
+                                }
                             },
                             onDelete = {
                                 historyRepository.deleteHistory(item.id)

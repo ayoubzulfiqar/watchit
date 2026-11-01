@@ -20,6 +20,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import cafe.adriel.voyager.core.screen.Screen
+import cafe.adriel.voyager.core.screen.ScreenKey
+import cafe.adriel.voyager.core.screen.uniqueScreenKey
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import com.ayoubzulfiqar.watchit.data.local.PlatformStorage
@@ -50,6 +52,8 @@ private enum class SettingsCategory(val label: String) {
 }
 
 class SettingsScreen : Screen {
+
+    override val key: ScreenKey = uniqueScreenKey
 
     @OptIn(ExperimentalMaterial3Api::class)
     @Composable
@@ -97,7 +101,7 @@ class SettingsScreen : Screen {
                         )
                     },
                     navigationIcon = {
-                        IconButton(onClick = { navigator.pop() }) {
+                        IconButton(onClick = { if (navigator.canPop) navigator.pop() }) {
                             Icon(
                                 imageVector = CyberIcons.ArrowBack,
                                 contentDescription = "Back",
@@ -295,7 +299,7 @@ class SettingsScreen : Screen {
                                         Spacer(modifier = Modifier.width(8.dp))
                                         Switch(
                                             checked = CatalogSyncManager.autoSyncOnLaunch,
-                                            onCheckedChange = { CatalogSyncManager.autoSyncOnLaunch = it },
+                                            onCheckedChange = { CatalogSyncManager.updateAutoSync(it) },
                                             colors = SwitchDefaults.colors(
                                                 checkedThumbColor = if (theme.isDark) Color.Black else Color.White,
                                                 checkedTrackColor = theme.primary
@@ -598,7 +602,10 @@ class SettingsScreen : Screen {
                                     }
                                     Switch(
                                         checked = AppSettings.isGlobalShieldEnabled,
-                                        onCheckedChange = { AppSettings.isGlobalShieldEnabled = it },
+                                        onCheckedChange = {
+                                            AppSettings.isGlobalShieldEnabled = it
+                                            AppSettings.persistSettings()
+                                        },
                                         colors = SwitchDefaults.colors(checkedThumbColor = Color.Black, checkedTrackColor = theme.primary)
                                     )
                                 }
@@ -614,7 +621,10 @@ class SettingsScreen : Screen {
                                     }
                                     Switch(
                                         checked = AppSettings.isAggressivePopupBlocking,
-                                        onCheckedChange = { AppSettings.isAggressivePopupBlocking = it },
+                                        onCheckedChange = {
+                                            AppSettings.isAggressivePopupBlocking = it
+                                            AppSettings.persistSettings()
+                                        },
                                         colors = SwitchDefaults.colors(checkedThumbColor = Color.Black, checkedTrackColor = theme.primary)
                                     )
                                 }
@@ -630,7 +640,10 @@ class SettingsScreen : Screen {
                                     }
                                     Switch(
                                         checked = AppSettings.isCosmeticFiltering,
-                                        onCheckedChange = { AppSettings.isCosmeticFiltering = it },
+                                        onCheckedChange = {
+                                            AppSettings.isCosmeticFiltering = it
+                                            AppSettings.persistSettings()
+                                        },
                                         colors = SwitchDefaults.colors(checkedThumbColor = Color.Black, checkedTrackColor = theme.primary)
                                     )
                                 }
@@ -697,7 +710,10 @@ class SettingsScreen : Screen {
                                     }
                                     Switch(
                                         checked = AppSettings.isAutoSniffEnabled,
-                                        onCheckedChange = { AppSettings.isAutoSniffEnabled = it },
+                                        onCheckedChange = {
+                                            AppSettings.isAutoSniffEnabled = it
+                                            AppSettings.persistSettings()
+                                        },
                                         colors = SwitchDefaults.colors(checkedThumbColor = Color.Black, checkedTrackColor = theme.primary)
                                     )
                                 }
@@ -716,7 +732,10 @@ class SettingsScreen : Screen {
                                                 .weight(1f)
                                                 .clip(RoundedCornerShape(8.dp))
                                                 .background(if (isSel) theme.primary else theme.surfaceVariant)
-                                                .clickable { AppSettings.defaultPlayerMode = mode }
+                                                .clickable {
+                                                    AppSettings.defaultPlayerMode = mode
+                                                    AppSettings.persistSettings()
+                                                }
                                                 .padding(vertical = 8.dp),
                                             contentAlignment = Alignment.Center
                                         ) {
@@ -744,7 +763,10 @@ class SettingsScreen : Screen {
                                                 .weight(1f)
                                                 .clip(RoundedCornerShape(8.dp))
                                                 .background(if (isSel) theme.secondary else theme.surfaceVariant)
-                                                .clickable { AppSettings.floatingSnifferButton = mode }
+                                                .clickable {
+                                                    AppSettings.floatingSnifferButton = mode
+                                                    AppSettings.persistSettings()
+                                                }
                                                 .padding(vertical = 8.dp),
                                             contentAlignment = Alignment.Center
                                         ) {
@@ -769,7 +791,10 @@ class SettingsScreen : Screen {
                                     }
                                     Switch(
                                         checked = AppSettings.isBackgroundAudioEnabled,
-                                        onCheckedChange = { AppSettings.isBackgroundAudioEnabled = it },
+                                        onCheckedChange = {
+                                            AppSettings.isBackgroundAudioEnabled = it
+                                            AppSettings.persistSettings()
+                                        },
                                         colors = SwitchDefaults.colors(checkedThumbColor = Color.Black, checkedTrackColor = theme.primary)
                                     )
                                 }
@@ -807,7 +832,10 @@ class SettingsScreen : Screen {
                                     }
                                     Switch(
                                         checked = AppSettings.downloadOverWifiOnly,
-                                        onCheckedChange = { AppSettings.downloadOverWifiOnly = it },
+                                        onCheckedChange = {
+                                            AppSettings.downloadOverWifiOnly = it
+                                            AppSettings.persistSettings()
+                                        },
                                         colors = SwitchDefaults.colors(checkedThumbColor = Color.Black, checkedTrackColor = theme.primary)
                                     )
                                 }
@@ -822,7 +850,10 @@ class SettingsScreen : Screen {
                                                 .weight(1f)
                                                 .clip(RoundedCornerShape(8.dp))
                                                 .background(if (isSel) theme.primary else theme.surfaceVariant)
-                                                .clickable { AppSettings.maxConcurrentDownloads = count }
+                                                .clickable {
+                                                    AppSettings.maxConcurrentDownloads = count
+                                                    AppSettings.persistSettings()
+                                                }
                                                 .padding(vertical = 8.dp),
                                             contentAlignment = Alignment.Center
                                         ) {
@@ -847,7 +878,10 @@ class SettingsScreen : Screen {
                                     }
                                     Switch(
                                         checked = AppSettings.notifyOnCompletion,
-                                        onCheckedChange = { AppSettings.notifyOnCompletion = it },
+                                        onCheckedChange = {
+                                            AppSettings.notifyOnCompletion = it
+                                            AppSettings.persistSettings()
+                                        },
                                         colors = SwitchDefaults.colors(checkedThumbColor = Color.Black, checkedTrackColor = theme.primary)
                                     )
                                 }
@@ -863,7 +897,10 @@ class SettingsScreen : Screen {
                                     }
                                     Switch(
                                         checked = AppSettings.autoRetryFailedDownloads,
-                                        onCheckedChange = { AppSettings.autoRetryFailedDownloads = it },
+                                        onCheckedChange = {
+                                            AppSettings.autoRetryFailedDownloads = it
+                                            AppSettings.persistSettings()
+                                        },
                                         colors = SwitchDefaults.colors(checkedThumbColor = Color.Black, checkedTrackColor = theme.primary)
                                     )
                                 }
@@ -902,7 +939,10 @@ class SettingsScreen : Screen {
                                                 .weight(1f)
                                                 .clip(RoundedCornerShape(8.dp))
                                                 .background(if (isSel) theme.primary else theme.surfaceVariant)
-                                                .clickable { AppSettings.defaultUserAgentMode = ua }
+                                                .clickable {
+                                                    AppSettings.defaultUserAgentMode = ua
+                                                    AppSettings.persistSettings()
+                                                }
                                                 .padding(vertical = 8.dp),
                                             contentAlignment = Alignment.Center
                                         ) {
@@ -933,6 +973,7 @@ class SettingsScreen : Screen {
                                                 .clickable {
                                                     ThemeManager.themeMode = mode
                                                     AppSettings.themeMode = mode
+                                                    AppSettings.persistSettings()
                                                 }
                                                 .padding(vertical = 8.dp),
                                             contentAlignment = Alignment.Center
@@ -957,7 +998,11 @@ class SettingsScreen : Screen {
                                 ) {
                                     Text("Watch History (${history.size} items)", color = theme.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                                     Row {
-                                        TextButton(onClick = { navigator.push(HistoryScreen()) }) {
+                                        TextButton(onClick = {
+                                            if (navigator.lastItem !is HistoryScreen) {
+                                                navigator.push(HistoryScreen())
+                                            }
+                                        }) {
                                             Text("Open", color = theme.primary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                                         }
                                         TextButton(onClick = { showClearHistoryConfirm = true }, enabled = history.isNotEmpty()) {

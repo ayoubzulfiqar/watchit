@@ -16,6 +16,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import cafe.adriel.voyager.core.screen.Screen
+import cafe.adriel.voyager.core.screen.ScreenKey
+import cafe.adriel.voyager.core.screen.uniqueScreenKey
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import com.ayoubzulfiqar.watchit.data.manager.CatalogSyncManager
@@ -39,6 +41,8 @@ import com.ayoubzulfiqar.watchit.presentation.theme.WatchItTheme
 import com.ayoubzulfiqar.watchit.resources.Res
 
 class HomeScreen : Screen {
+
+    override val key: ScreenKey = uniqueScreenKey
 
     @OptIn(ExperimentalMaterial3Api::class)
     @Composable
@@ -89,7 +93,9 @@ class HomeScreen : Screen {
         // Hoisted stable callbacks for high-FPS LazyGrid recycling
         val onOpenSite = remember(navigator) {
             { site: SiteConfig ->
-                navigator.push(PlayerScreen(siteId = site.id, initialUrl = site.url))
+                if (navigator.lastItem !is PlayerScreen) {
+                    navigator.push(PlayerScreen(siteId = site.id, initialUrl = site.url))
+                }
             }
         }
         val onToggleFav = remember(siteRepository) {
@@ -152,7 +158,11 @@ class HomeScreen : Screen {
                                 }
                             }
                         ) {
-                            IconButton(onClick = { navigator.push(DownloadsScreen()) }) {
+                            IconButton(onClick = {
+                                if (navigator.lastItem !is DownloadsScreen) {
+                                    navigator.push(DownloadsScreen())
+                                }
+                            }) {
                                 Icon(
                                     imageVector = CyberIcons.Download,
                                     contentDescription = "Downloads",
@@ -163,7 +173,11 @@ class HomeScreen : Screen {
 
                         // Dedicated Settings Button
                         IconButton(
-                            onClick = { navigator.push(SettingsScreen()) },
+                            onClick = {
+                                if (navigator.lastItem !is SettingsScreen) {
+                                    navigator.push(SettingsScreen())
+                                }
+                            },
                             modifier = Modifier.padding(end = 4.dp)
                         ) {
                             Icon(

@@ -24,6 +24,8 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import cafe.adriel.voyager.core.screen.Screen
+import cafe.adriel.voyager.core.screen.ScreenKey
+import cafe.adriel.voyager.core.screen.uniqueScreenKey
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import com.ayoubzulfiqar.watchit.data.repository.HistoryRepository
@@ -47,6 +49,8 @@ data class PlayerScreen(
     val siteId: String,
     val initialUrl: String? = null
 ) : Screen {
+
+    override val key: ScreenKey = uniqueScreenKey
 
     @Composable
     override fun Content() {
@@ -165,7 +169,7 @@ data class PlayerScreen(
                     onBack = {
                         val handled = controller?.goBack() == true
                         if (!handled) {
-                            navigator.pop()
+                            if (navigator.canPop) navigator.pop()
                         }
                     },
                     onForward = { controller?.goForward() },
@@ -175,7 +179,7 @@ data class PlayerScreen(
                     onShowShieldStats = { showShieldStats = true },
                     onShowDownloads = { showDownloadsOverlay = true },
                     onDownloadStream = { showDownloadSheet = true },
-                    onClose = { navigator.pop() },
+                    onClose = { if (navigator.canPop) navigator.pop() },
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .navigationBarsPadding() // Crucial: lifts floating controls above system navigation buttons!
