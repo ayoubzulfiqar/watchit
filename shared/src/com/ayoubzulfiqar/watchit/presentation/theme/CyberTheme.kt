@@ -75,11 +75,11 @@ val LightWatchItColors = WatchItColors(
     isDark = false
 )
 
-val LocalWatchItColors = staticCompositionLocalOf { DarkWatchItColors }
+val LocalWatchItColors = staticCompositionLocalOf { LightWatchItColors }
 
 // Global reactive theme controller
 object ThemeManager {
-    var themeMode by mutableStateOf(ThemeMode.DARK)
+    var themeMode by mutableStateOf(ThemeMode.LIGHT)
     val isDarkTheme: Boolean get() = themeMode != ThemeMode.LIGHT
 
     fun toggle() {

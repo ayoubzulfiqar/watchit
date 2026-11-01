@@ -12,6 +12,7 @@ class AppSettingsTest {
         assertEquals(true, AppSettings.isAggressivePopupBlocking)
         assertEquals(true, AppSettings.isAutoSniffEnabled)
         assertEquals(3, AppSettings.maxConcurrentDownloads)
+        assertEquals(ThemeMode.LIGHT, AppSettings.themeMode)
     }
 
     @Test

@@ -29,7 +29,6 @@ import com.ayoubzulfiqar.watchit.domain.model.SiteConfig
 import com.ayoubzulfiqar.watchit.presentation.components.AddSiteDialog
 import com.ayoubzulfiqar.watchit.presentation.components.CategoryChipData
 import com.ayoubzulfiqar.watchit.presentation.components.CategoryFilterRow
-import com.ayoubzulfiqar.watchit.presentation.components.ContinueWatchingRail
 import com.ayoubzulfiqar.watchit.presentation.components.JsonImportExportDialog
 import com.ayoubzulfiqar.watchit.presentation.components.SiteCard
 import com.ayoubzulfiqar.watchit.presentation.screens.downloads.DownloadsScreen
@@ -166,21 +165,11 @@ class HomeScreen : Screen {
                             )
                             Spacer(modifier = Modifier.width(10.dp))
                             Text(
-                                text = "WATCHIT",
+                                text = "WatchIt",
                                 color = if (theme.isDark) theme.textPrimary else theme.primary,
                                 fontSize = 20.sp,
-                                fontWeight = FontWeight.Black,
-                                letterSpacing = 2.sp
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = "PRO",
-                                color = if (theme.isDark) Color.Black else Color.White,
-                                fontSize = 10.sp,
                                 fontWeight = FontWeight.Bold,
-                                modifier = Modifier
-                                    .background(theme.gradientPrimary, RoundedCornerShape(4.dp))
-                                    .padding(horizontal = 5.dp, vertical = 2.dp)
+                                letterSpacing = 0.5.sp
                             )
                         }
                     },
@@ -192,6 +181,34 @@ class HomeScreen : Screen {
                                 contentDescription = "Add Site",
                                 tint = theme.primary
                             )
+                        }
+
+                        // Dedicated Watch History Button with Recent Counter Badge
+                        BadgedBox(
+                            badge = {
+                                if (history.isNotEmpty()) {
+                                    Badge(
+                                        containerColor = theme.secondary,
+                                        contentColor = Color.White
+                                    ) {
+                                        Text("${history.size}")
+                                    }
+                                }
+                            }
+                        ) {
+                            IconButton(
+                                onClick = {
+                                    if (navigator.lastItem !is HistoryScreen) {
+                                        navigator.push(HistoryScreen())
+                                    }
+                                }
+                            ) {
+                                Icon(
+                                    imageVector = CyberIcons.History,
+                                    contentDescription = "Watch History",
+                                    tint = if (history.isNotEmpty()) theme.secondary else theme.textPrimary
+                                )
+                            }
                         }
 
                         // Downloads Badge Button
@@ -273,19 +290,7 @@ class HomeScreen : Screen {
                             .fillMaxSize()
                             .widthIn(max = 1400.dp) // Constrain on ultra-wide screens
                     ) {
-                        // 1. Continue Watching Hero Rail Header
-                        if (history.isNotEmpty()) {
-                            item(span = { GridItemSpan(maxLineSpan) }, contentType = "rail") {
-                                ContinueWatchingRail(
-                                    history = history,
-                                    onResume = { item ->
-                                        navigator.push(PlayerScreen(siteId = item.siteId, initialUrl = item.videoUrl))
-                                    }
-                                )
-                            }
-                        }
-
-                        // 2. Search Bar Header
+                        // 1. Search Bar Header
                         item(span = { GridItemSpan(maxLineSpan) }, contentType = "search") {
                             OutlinedTextField(
                                 value = searchQuery,

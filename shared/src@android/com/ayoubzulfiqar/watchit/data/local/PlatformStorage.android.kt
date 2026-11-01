@@ -22,6 +22,8 @@ actual object PlatformStorage {
         return appContext?.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
     }
 
+    actual fun currentTimeMillis(): Long = System.currentTimeMillis()
+
     actual fun saveString(key: String, value: String) {
         try {
             getPrefs()?.edit()?.putString(key, value)?.apply()

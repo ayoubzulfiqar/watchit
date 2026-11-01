@@ -1,6 +1,7 @@
 package com.ayoubzulfiqar.watchit.domain.model
 
 import androidx.compose.runtime.Immutable
+import com.ayoubzulfiqar.watchit.data.local.PlatformStorage
 import kotlinx.serialization.Serializable
 
 @Immutable
@@ -15,7 +16,7 @@ data class WatchHistory(
     val faviconUrl: String = "",
     val watchProgress: Float = 0f
 ) {
-    fun getRelativeTime(currentTimeMillis: Long = timestamp): String {
+    fun getRelativeTime(currentTimeMillis: Long = PlatformStorage.currentTimeMillis()): String {
         val diff = kotlin.math.max(0L, currentTimeMillis - timestamp)
         val seconds = diff / 1000
         val minutes = seconds / 60

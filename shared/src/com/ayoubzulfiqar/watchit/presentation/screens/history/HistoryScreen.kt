@@ -89,19 +89,36 @@ class HistoryScreen : Screen {
                 ) {
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.padding(horizontal = 32.dp)
                     ) {
                         Icon(
-                            imageVector = CyberIcons.Delete,
-                            contentDescription = "Empty",
+                            imageVector = CyberIcons.History,
+                            contentDescription = "Empty History",
                             tint = theme.textMuted,
                             modifier = Modifier.size(48.dp)
                         )
                         Text(
-                            text = "No watch history recorded yet",
-                            color = theme.textMuted,
-                            fontSize = 14.sp
+                            text = "No Watch History Yet",
+                            color = theme.textPrimary,
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Bold
                         )
+                        Text(
+                            text = "Websites and videos you open will appear here for one-tap resuming.",
+                            color = theme.textMuted,
+                            fontSize = 13.sp,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        OutlinedButton(
+                            onClick = { if (navigator.canPop) navigator.pop() },
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = theme.primary),
+                            border = androidx.compose.foundation.BorderStroke(1.dp, theme.primary),
+                            shape = RoundedCornerShape(10.dp)
+                        ) {
+                            Text("Browse Catalog", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                        }
                     }
                 }
             } else {
@@ -240,13 +257,26 @@ fun HistoryCard(
                 )
             }
 
-            IconButton(onClick = onDelete, modifier = Modifier.size(32.dp)) {
-                Icon(
-                    imageVector = CyberIcons.Delete,
-                    contentDescription = "Delete",
-                    tint = theme.textMuted,
-                    modifier = Modifier.size(18.dp)
-                )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                IconButton(onClick = onClick, modifier = Modifier.size(34.dp)) {
+                    Icon(
+                        imageVector = CyberIcons.Play,
+                        contentDescription = "Resume Watching",
+                        tint = theme.primary,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+                IconButton(onClick = onDelete, modifier = Modifier.size(34.dp)) {
+                    Icon(
+                        imageVector = CyberIcons.Delete,
+                        contentDescription = "Delete",
+                        tint = theme.textMuted,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
             }
         }
     }

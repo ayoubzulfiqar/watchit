@@ -9,6 +9,8 @@ actual object PlatformStorage {
 
     private val memoryStore = java.util.concurrent.ConcurrentHashMap<String, String>()
 
+    actual fun currentTimeMillis(): Long = System.currentTimeMillis()
+
     actual fun saveString(key: String, value: String) {
         memoryStore[key] = value
     }

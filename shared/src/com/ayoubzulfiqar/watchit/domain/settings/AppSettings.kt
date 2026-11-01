@@ -75,7 +75,7 @@ data class SavedPreferences(
     val notifyOnCompletion: Boolean = true,
     val autoRetryFailedDownloads: Boolean = true,
     val defaultUserAgentMode: UserAgentType = UserAgentType.MOBILE,
-    val themeMode: ThemeMode = ThemeMode.DARK
+    val themeMode: ThemeMode = ThemeMode.LIGHT
 )
 
 object AppSettings {
@@ -128,7 +128,7 @@ object AppSettings {
     var isJavaScriptEnabled by mutableStateOf(true)
 
     // 5. APPEARANCE & THEME
-    var themeMode by mutableStateOf(ThemeMode.DARK)
+    var themeMode by mutableStateOf(ThemeMode.LIGHT)
     var homeGridColumns by mutableIntStateOf(2)
 
     // 6. MULTI-MIRROR REMOTE CATALOGS

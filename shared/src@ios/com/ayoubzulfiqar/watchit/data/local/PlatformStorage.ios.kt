@@ -6,6 +6,8 @@ import platform.Foundation.NSUserDefaults
 
 actual object PlatformStorage {
 
+    actual fun currentTimeMillis(): Long = (platform.Foundation.NSDate().timeIntervalSince1970 * 1000.0).toLong()
+
     actual fun saveString(key: String, value: String) {
         NSUserDefaults.standardUserDefaults.setObject(value, forKey = key)
     }

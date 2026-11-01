@@ -71,9 +71,9 @@ private fun CategoryChipItem(
     }
 
     val borderModifier = if (isSelected) {
-        Modifier.border(1.dp, theme.primary, RoundedCornerShape(20.dp))
+        Modifier.border(1.dp, theme.primary, RoundedCornerShape(12.dp))
     } else {
-        Modifier.border(1.dp, theme.border, RoundedCornerShape(20.dp))
+        Modifier.border(1.dp, theme.border, RoundedCornerShape(12.dp))
     }
 
     val textColor = if (isSelected) {
@@ -96,7 +96,7 @@ private fun CategoryChipItem(
 
     Row(
         modifier = modifier
-            .clip(RoundedCornerShape(20.dp))
+            .clip(RoundedCornerShape(12.dp))
             .then(bgModifier)
             .then(borderModifier)
             .clickable(onClick = onClick)
@@ -113,7 +113,7 @@ private fun CategoryChipItem(
 
         Box(
             modifier = Modifier
-                .clip(RoundedCornerShape(10.dp))
+                .clip(RoundedCornerShape(6.dp))
                 .background(countBadgeBg)
                 .padding(horizontal = 6.dp, vertical = 1.dp),
             contentAlignment = Alignment.Center

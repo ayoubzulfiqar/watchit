@@ -65,7 +65,7 @@ class HistoryRepository {
             siteName = siteName,
             videoTitle = cleanTitle,
             videoUrl = url,
-            timestamp = 1730370000000L,
+            timestamp = PlatformStorage.currentTimeMillis(),
             faviconUrl = faviconUrl,
             watchProgress = progress
         )
