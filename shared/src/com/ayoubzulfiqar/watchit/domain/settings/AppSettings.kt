@@ -15,6 +15,12 @@ import com.ayoubzulfiqar.watchit.domain.model.WatchHistory
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlin.time.TimeSource
 
 enum class PlayerMode {
@@ -98,13 +104,26 @@ object AppSettings {
     var isCosmeticFiltering by mutableStateOf(true)
     var totalBlockedCounter by mutableLongStateOf(0L)
 
+    private val lock = Any()
+    private var pendingPersistJob: kotlinx.coroutines.Job? = null
+    private val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Default)
+
     fun incrementBlockedCounter(count: Long = 1) {
-        totalBlockedCounter += count
-        persistSettings()
+        synchronized(lock) {
+            totalBlockedCounter += count
+            pendingPersistJob?.cancel()
+            pendingPersistJob = scope.launch {
+                kotlinx.coroutines.delay(1500)
+                persistSettings()
+            }
+        }
     }
 
     fun resetBlockedCounter() {
-        totalBlockedCounter = 0L
+        synchronized(lock) {
+            totalBlockedCounter = 0L
+            pendingPersistJob?.cancel()
+        }
         persistSettings()
     }
 
@@ -181,24 +200,29 @@ object AppSettings {
 
     fun persistSettings() {
         try {
-            val payload = SavedPreferences(
-                isGlobalShieldEnabled = isGlobalShieldEnabled,
-                isAggressivePopupBlocking = isAggressivePopupBlocking,
-                isCosmeticFiltering = isCosmeticFiltering,
-                totalBlockedCounter = totalBlockedCounter,
-                isAutoSniffEnabled = isAutoSniffEnabled,
-                defaultPlayerMode = defaultPlayerMode,
-                isBackgroundAudioEnabled = isBackgroundAudioEnabled,
-                floatingSnifferButton = floatingSnifferButton,
-                downloadOverWifiOnly = downloadOverWifiOnly,
-                maxConcurrentDownloads = maxConcurrentDownloads,
-                notifyOnCompletion = notifyOnCompletion,
-                autoRetryFailedDownloads = autoRetryFailedDownloads,
-                defaultUserAgentMode = defaultUserAgentMode,
-                themeMode = themeMode
-            )
+            val (payload, mirrorsToSave) = synchronized(lock) {
+                Pair(
+                    SavedPreferences(
+                        isGlobalShieldEnabled = isGlobalShieldEnabled,
+                        isAggressivePopupBlocking = isAggressivePopupBlocking,
+                        isCosmeticFiltering = isCosmeticFiltering,
+                        totalBlockedCounter = totalBlockedCounter,
+                        isAutoSniffEnabled = isAutoSniffEnabled,
+                        defaultPlayerMode = defaultPlayerMode,
+                        isBackgroundAudioEnabled = isBackgroundAudioEnabled,
+                        floatingSnifferButton = floatingSnifferButton,
+                        downloadOverWifiOnly = downloadOverWifiOnly,
+                        maxConcurrentDownloads = maxConcurrentDownloads,
+                        notifyOnCompletion = notifyOnCompletion,
+                        autoRetryFailedDownloads = autoRetryFailedDownloads,
+                        defaultUserAgentMode = defaultUserAgentMode,
+                        themeMode = themeMode
+                    ),
+                    savedMirrors
+                )
+            }
             com.ayoubzulfiqar.watchit.data.local.PlatformStorage.saveString(KEY_PREFS, json.encodeToString(payload))
-            com.ayoubzulfiqar.watchit.data.local.PlatformStorage.saveString(KEY_MIRRORS, json.encodeToString(savedMirrors))
+            com.ayoubzulfiqar.watchit.data.local.PlatformStorage.saveString(KEY_MIRRORS, json.encodeToString(mirrorsToSave))
         } catch (_: Exception) {}
     }
 

@@ -119,6 +119,16 @@ actual fun PlatformWebPlayer(
                 insetsController.show(WindowInsetsCompat.Type.navigationBars())
                 insetsController.hide(WindowInsetsCompat.Type.statusBars())
             }
+            try {
+                webViewInstance?.apply {
+                    stopLoading()
+                    loadUrl("about:blank")
+                    clearHistory()
+                    removeAllViews()
+                    destroy()
+                }
+                webViewInstance = null
+            } catch (_: Exception) {}
         }
     }
 

@@ -52,7 +52,7 @@ class ShieldWebViewClient(
                     }
                 } catch (_: Exception) {}
             }
-            onBlockedIncrement()
+            view?.post { onBlockedIncrement() }
             return true
         }
 
@@ -75,7 +75,7 @@ class ShieldWebViewClient(
 
         // Drop unapproved external redirects / popup ads
         AppSettings.incrementBlockedCounter()
-        onBlockedIncrement()
+        view?.post { onBlockedIncrement() }
         return true
     }
 
@@ -96,7 +96,7 @@ class ShieldWebViewClient(
                     }
                 } catch (_: Exception) {}
             }
-            onBlockedIncrement()
+            view?.post { onBlockedIncrement() }
             return true
         }
 
@@ -116,7 +116,8 @@ class ShieldWebViewClient(
             return false
         }
 
-        onBlockedIncrement()
+        AppSettings.incrementBlockedCounter()
+        view?.post { onBlockedIncrement() }
         return true
     }
 

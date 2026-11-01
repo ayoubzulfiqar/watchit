@@ -13,7 +13,9 @@ class HistoryRepository {
 
     companion object {
         private const val KEY_HISTORY = "watchit_watch_history_list"
+        private const val MAX_HISTORY_ITEMS = 300
         private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
+        private val lock = Any()
 
         private val _historyFlow = MutableStateFlow<List<WatchHistory>>(emptyList())
         val historyFlow: StateFlow<List<WatchHistory>> = _historyFlow.asStateFlow()
@@ -27,14 +29,17 @@ class HistoryRepository {
                 val saved = PlatformStorage.loadString(KEY_HISTORY)
                 if (!saved.isNullOrBlank()) {
                     val list = json.decodeFromString<List<WatchHistory>>(saved)
-                    _historyFlow.value = list
+                    _historyFlow.value = list.take(MAX_HISTORY_ITEMS)
                 }
             } catch (_: Exception) {}
         }
 
-        private fun persistHistory() {
+        fun persistHistory() {
             try {
-                val str = json.encodeToString(_historyFlow.value)
+                val listToSave = synchronized(lock) {
+                    _historyFlow.value.take(MAX_HISTORY_ITEMS)
+                }
+                val str = json.encodeToString(listToSave)
                 PlatformStorage.saveString(KEY_HISTORY, str)
             } catch (_: Exception) {}
         }
@@ -74,7 +79,11 @@ class HistoryRepository {
             val mutable = current.toMutableList()
             mutable.removeAll { it.videoUrl == url }
             mutable.add(0, item)
-            mutable
+            if (mutable.size > MAX_HISTORY_ITEMS) {
+                mutable.take(MAX_HISTORY_ITEMS)
+            } else {
+                mutable
+            }
         }
         persistHistory()
     }

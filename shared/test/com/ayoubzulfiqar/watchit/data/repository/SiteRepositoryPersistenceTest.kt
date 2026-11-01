@@ -89,4 +89,31 @@ class SiteRepositoryPersistenceTest {
         val reloaded = repository.getSiteById("test_fav_site")
         assertTrue(reloaded?.isFavorite == true)
     }
+
+    @Test
+    fun testHistoryMaxCapacityAndPersistence() {
+        val historyRepo = HistoryRepository()
+        historyRepo.clearAll()
+
+        for (i in 1..350) {
+            historyRepo.recordWatch(
+                siteId = "site_$i",
+                siteName = "Site $i",
+                title = "Video $i",
+                url = "https://example.com/watch/$i",
+                faviconUrl = ""
+            )
+        }
+
+        val historyList = historyRepo.historyFlow.value
+        // Must be capped at 300 to protect device memory and storage
+        assertEquals(300, historyList.size)
+        assertEquals("Video 350", historyList.first().videoTitle)
+
+        // Reload persisted data
+        HistoryRepository.loadPersistedHistory()
+        val reloadedList = historyRepo.historyFlow.value
+        assertEquals(300, reloadedList.size)
+        assertEquals("Video 350", reloadedList.first().videoTitle)
+    }
 }

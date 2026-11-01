@@ -23,6 +23,7 @@ class SiteRepository {
             encodeDefaults = true
         }
 
+        private val lock = Any()
         private val customSites = mutableListOf<SiteConfig>()
         private val favoriteIds = mutableSetOf<String>()
 
@@ -40,31 +41,40 @@ class SiteRepository {
                 if (!savedSitesJson.isNullOrBlank()) {
                     val parsed = SiteJsonParser.parseSites(savedSitesJson).getOrNull()
                     if (parsed != null && parsed.isNotEmpty()) {
-                        customSites.clear()
-                        customSites.addAll(parsed)
+                        synchronized(lock) {
+                            customSites.clear()
+                            customSites.addAll(parsed)
+                        }
                     }
                 }
                 val savedFavsJson = PlatformStorage.loadString(KEY_FAVORITES)
                 if (!savedFavsJson.isNullOrBlank()) {
                     val favList = json.decodeFromString<List<String>>(savedFavsJson)
-                    favoriteIds.clear()
-                    favoriteIds.addAll(favList)
+                    synchronized(lock) {
+                        favoriteIds.clear()
+                        favoriteIds.addAll(favList)
+                    }
                 }
             } catch (_: Exception) {}
         }
 
         private fun persistData() {
             try {
-                val serialized = SiteJsonParser.serializeSites(customSites)
+                val (sitesToSave, favsToSave) = synchronized(lock) {
+                    Pair(customSites.toList(), favoriteIds.toList())
+                }
+                val serialized = SiteJsonParser.serializeSites(sitesToSave)
                 PlatformStorage.saveString(KEY_CUSTOM_SITES, serialized)
-                val serializedFavs = json.encodeToString(favoriteIds.toList())
+                val serializedFavs = json.encodeToString(favsToSave)
                 PlatformStorage.saveString(KEY_FAVORITES, serializedFavs)
             } catch (_: Exception) {}
         }
 
         private fun refreshSites() {
-            val all = (customSites + DefaultCatalog.sites).map { site ->
-                site.copy(isFavorite = favoriteIds.contains(site.id))
+            val all = synchronized(lock) {
+                (customSites + DefaultCatalog.sites).map { site ->
+                    site.copy(isFavorite = favoriteIds.contains(site.id))
+                }
             }
             _sitesFlow.update { all }
         }
@@ -108,10 +118,12 @@ class SiteRepository {
     }
 
     fun toggleFavorite(siteId: String) {
-        if (favoriteIds.contains(siteId)) {
-            favoriteIds.remove(siteId)
-        } else {
-            favoriteIds.add(siteId)
+        synchronized(lock) {
+            if (favoriteIds.contains(siteId)) {
+                favoriteIds.remove(siteId)
+            } else {
+                favoriteIds.add(siteId)
+            }
         }
         refreshSites()
         persistData()
@@ -126,22 +138,28 @@ class SiteRepository {
             category = finalCategory,
             isCustom = true
         )
-        customSites.removeAll { it.id == custom.id }
-        customSites.add(0, custom)
+        synchronized(lock) {
+            customSites.removeAll { it.id == custom.id }
+            customSites.add(0, custom)
+        }
         refreshSites()
         persistData()
     }
 
     fun deleteCustomSite(siteId: String) {
-        customSites.removeAll { it.id == siteId }
-        favoriteIds.remove(siteId)
+        synchronized(lock) {
+            customSites.removeAll { it.id == siteId }
+            favoriteIds.remove(siteId)
+        }
         refreshSites()
         persistData()
     }
 
     fun clearAllCustomSites() {
-        customSites.clear()
-        favoriteIds.clear()
+        synchronized(lock) {
+            customSites.clear()
+            favoriteIds.clear()
+        }
         refreshSites()
         persistData()
     }
@@ -150,10 +168,12 @@ class SiteRepository {
         val result = SiteJsonParser.parseSites(jsonString)
         return result.map { parsedList ->
             var count = 0
-            for (site in parsedList) {
-                customSites.removeAll { it.id == site.id || it.url == site.url }
-                customSites.add(site)
-                count++
+            synchronized(lock) {
+                for (site in parsedList) {
+                    customSites.removeAll { it.id == site.id || it.url == site.url }
+                    customSites.add(site)
+                    count++
+                }
             }
             refreshSites()
             persistData()

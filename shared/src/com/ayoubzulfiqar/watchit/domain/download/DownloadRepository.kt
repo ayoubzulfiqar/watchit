@@ -3,8 +3,7 @@ package com.ayoubzulfiqar.watchit.domain.download
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.map
-import kotlin.random.Random
+import kotlinx.coroutines.flow.update
 
 object DownloadRepository {
 
@@ -13,6 +12,8 @@ object DownloadRepository {
 
     private val _activeCount = MutableStateFlow(0)
     val activeCount: StateFlow<Int> = _activeCount.asStateFlow()
+
+    private var nextTaskIdSuffix = 1000L
 
     // Download execution listener (registered by Android platform engine)
     private var downloadEngineListener: DownloadEngineListener? = null
@@ -26,10 +27,6 @@ object DownloadRepository {
 
     fun setEngineListener(listener: DownloadEngineListener?) {
         this.downloadEngineListener = listener
-    }
-
-    private fun recomputeActiveCount(taskList: List<DownloadTask>) {
-        _activeCount.value = taskList.count { !it.status.isTerminal }
     }
 
     fun enqueue(
@@ -50,9 +47,11 @@ object DownloadRepository {
             status = DownloadStatus.QUEUED
         )
 
-        val updatedList = _tasks.value + newTask
-        _tasks.value = updatedList
-        recomputeActiveCount(updatedList)
+        _tasks.update { current ->
+            val updated = current + newTask
+            _activeCount.value = updated.count { !it.status.isTerminal }
+            updated
+        }
 
         downloadEngineListener?.onTaskEnqueued(newTask)
         return newTask
@@ -64,26 +63,27 @@ object DownloadRepository {
         total: Long,
         speed: Long
     ) {
-        val currentList = _tasks.value
-        val taskIndex = currentList.indexOfFirst { it.id == id }
-        if (taskIndex == -1) return
+        _tasks.update { currentList ->
+            val taskIndex = currentList.indexOfFirst { it.id == id }
+            if (taskIndex == -1) return@update currentList
 
-        val existing = currentList[taskIndex]
-        if (existing.status.isTerminal || existing.status == DownloadStatus.PAUSED) return
+            val existing = currentList[taskIndex]
+            if (existing.status.isTerminal || existing.status == DownloadStatus.PAUSED) return@update currentList
 
-        val percent = if (total > 0) ((downloaded * 100) / total).toInt().coerceIn(0, 100) else existing.progressPercent
-        val updatedTask = existing.copy(
-            downloadedBytes = downloaded,
-            fileSizeBytes = total,
-            progressPercent = percent,
-            speedBytesPerSec = speed,
-            status = DownloadStatus.DOWNLOADING
-        )
+            val percent = if (total > 0) ((downloaded * 100) / total).toInt().coerceIn(0, 100) else existing.progressPercent
+            val updatedTask = existing.copy(
+                downloadedBytes = downloaded,
+                fileSizeBytes = total,
+                progressPercent = percent,
+                speedBytesPerSec = speed,
+                status = DownloadStatus.DOWNLOADING
+            )
 
-        val newList = currentList.toMutableList()
-        newList[taskIndex] = updatedTask
-        _tasks.value = newList
-        recomputeActiveCount(newList)
+            val newList = currentList.toMutableList()
+            newList[taskIndex] = updatedTask
+            _activeCount.value = newList.count { !it.status.isTerminal }
+            newList
+        }
     }
 
     fun updateStatus(
@@ -92,29 +92,33 @@ object DownloadRepository {
         error: String? = null,
         localPath: String? = null
     ) {
-        val currentList = _tasks.value
-        val taskIndex = currentList.indexOfFirst { it.id == id }
-        if (taskIndex == -1) return
+        _tasks.update { currentList ->
+            val taskIndex = currentList.indexOfFirst { it.id == id }
+            if (taskIndex == -1) return@update currentList
 
-        val existing = currentList[taskIndex]
-        val completedTimestamp = if (status == DownloadStatus.COMPLETED) System.currentTimeMillis() else existing.completedAt
-        val updatedTask = existing.copy(
-            status = status,
-            errorReason = error,
-            localFilePath = localPath ?: existing.localFilePath,
-            completedAt = completedTimestamp,
-            speedBytesPerSec = if (status.isTerminal) 0L else existing.speedBytesPerSec
-        )
+            val existing = currentList[taskIndex]
+            val completedTimestamp = if (status == DownloadStatus.COMPLETED) {
+                com.ayoubzulfiqar.watchit.data.local.PlatformStorage.currentTimeMillis()
+            } else {
+                existing.completedAt
+            }
+            val updatedTask = existing.copy(
+                status = status,
+                errorReason = error,
+                localFilePath = localPath ?: existing.localFilePath,
+                completedAt = completedTimestamp,
+                speedBytesPerSec = if (status.isTerminal) 0L else existing.speedBytesPerSec
+            )
 
-        val newList = currentList.toMutableList()
-        newList[taskIndex] = updatedTask
-        _tasks.value = newList
-        recomputeActiveCount(newList)
+            val newList = currentList.toMutableList()
+            newList[taskIndex] = updatedTask
+            _activeCount.value = newList.count { !it.status.isTerminal }
+            newList
+        }
     }
 
     fun pause(id: String) {
-        val currentList = _tasks.value
-        val task = currentList.find { it.id == id } ?: return
+        val task = _tasks.value.find { it.id == id } ?: return
         if (task.status.isTerminal) return
 
         updateStatus(id, DownloadStatus.PAUSED)
@@ -122,8 +126,7 @@ object DownloadRepository {
     }
 
     fun resume(id: String) {
-        val currentList = _tasks.value
-        val task = currentList.find { it.id == id } ?: return
+        val task = _tasks.value.find { it.id == id } ?: return
         if (task.status != DownloadStatus.PAUSED && task.status != DownloadStatus.FAILED) return
 
         updateStatus(id, DownloadStatus.QUEUED)
@@ -136,24 +139,27 @@ object DownloadRepository {
     }
 
     fun delete(id: String, deleteFile: Boolean = true) {
-        val currentList = _tasks.value
-        val task = currentList.find { it.id == id } ?: return
+        val task = _tasks.value.find { it.id == id } ?: return
         if (!task.status.isTerminal) {
             cancel(id)
         }
-        val newList = _tasks.value.filter { it.id != id }
-        _tasks.value = newList
-        recomputeActiveCount(newList)
+        _tasks.update { current ->
+            val newList = current.filter { it.id != id }
+            _activeCount.value = newList.count { !it.status.isTerminal }
+            newList
+        }
     }
 
     fun clearCompleted() {
-        val newList = _tasks.value.filter { it.status != DownloadStatus.COMPLETED }
-        _tasks.value = newList
-        recomputeActiveCount(newList)
+        _tasks.update { current ->
+            val newList = current.filter { it.status != DownloadStatus.COMPLETED }
+            _activeCount.value = newList.count { !it.status.isTerminal }
+            newList
+        }
     }
 
     fun clearAll() {
-        _tasks.value = emptyList()
+        _tasks.update { emptyList() }
         _activeCount.value = 0
     }
 
@@ -162,6 +168,7 @@ object DownloadRepository {
     }
 
     private fun generateTaskId(): String {
-        return "dl_${System.currentTimeMillis()}_${Random.nextInt(1000, 9999)}"
+        val suffix = synchronized(this) { nextTaskIdSuffix++ }
+        return "dl_${com.ayoubzulfiqar.watchit.data.local.PlatformStorage.currentTimeMillis()}_$suffix"
     }
 }

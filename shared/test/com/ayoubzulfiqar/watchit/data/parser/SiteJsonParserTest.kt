@@ -201,4 +201,75 @@ class SiteJsonParserTest {
         assertEquals("Category_1", sites.first().category)
         assertEquals("Category_150", sites.last().category)
     }
+
+    @Test
+    fun testParseWrappedSitesCatalogObject() {
+        val wrappedJson = """
+            {
+              "version": 2,
+              "exportTimestamp": 1730444000000,
+              "sites": [
+                {
+                  "name": "Wrapped Site A",
+                  "url": "https://wrap-a.com",
+                  "category": "Anime"
+                },
+                {
+                  "name": "Wrapped Site B",
+                  "url": "https://wrap-b.com",
+                  "category": "Tech News"
+                }
+              ]
+            }
+        """.trimIndent()
+
+        val result = SiteJsonParser.parseSites(wrappedJson)
+        assertTrue(result.isSuccess)
+        val sites = result.getOrThrow()
+        assertEquals(2, sites.size)
+        assertEquals("Wrapped Site A", sites[0].name)
+        assertEquals("https://wrap-a.com", sites[0].url)
+        assertEquals("Anime", sites[0].category)
+        assertEquals("Wrapped Site B", sites[1].name)
+    }
+
+    @Test
+    fun testParseWrappedCatalogKey() {
+        val wrappedJson = """
+            {
+              "catalog": [
+                {
+                  "name": "Catalog Site",
+                  "url": "https://catalog.org"
+                }
+              ]
+            }
+        """.trimIndent()
+
+        val result = SiteJsonParser.parseSites(wrappedJson)
+        assertTrue(result.isSuccess)
+        val sites = result.getOrThrow()
+        assertEquals(1, sites.size)
+        assertEquals("Catalog Site", sites[0].name)
+    }
+
+    @Test
+    fun testParseWrappedDataKey() {
+        val wrappedJson = """
+            {
+              "data": [
+                {
+                  "name": "Data Site",
+                  "url": "https://data.tv"
+                }
+              ]
+            }
+        """.trimIndent()
+
+        val result = SiteJsonParser.parseSites(wrappedJson)
+        assertTrue(result.isSuccess)
+        val sites = result.getOrThrow()
+        assertEquals(1, sites.size)
+        assertEquals("Data Site", sites[0].name)
+    }
 }

@@ -4,6 +4,9 @@ import com.ayoubzulfiqar.watchit.domain.model.SiteCategory
 import com.ayoubzulfiqar.watchit.domain.model.SiteConfig
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.decodeFromJsonElement
 
 object SiteJsonParser {
 
@@ -22,12 +25,30 @@ object SiteJsonParser {
 
             val rawSites: List<SiteConfig> = when {
                 trimmed.startsWith("[") -> json.decodeFromString<List<SiteConfig>>(trimmed)
-                trimmed.startsWith("{") -> listOf(json.decodeFromString<SiteConfig>(trimmed))
+                trimmed.startsWith("{") -> {
+                    val rootElement = json.parseToJsonElement(trimmed)
+                    if (rootElement is JsonObject) {
+                        val arrayCandidate = rootElement["sites"] as? JsonArray
+                            ?: rootElement["catalog"] as? JsonArray
+                            ?: rootElement["data"] as? JsonArray
+                            ?: rootElement["items"] as? JsonArray
+
+                        if (arrayCandidate != null) {
+                            json.decodeFromJsonElement<List<SiteConfig>>(arrayCandidate)
+                        } else {
+                            listOf(json.decodeFromJsonElement<SiteConfig>(rootElement))
+                        }
+                    } else {
+                        throw IllegalArgumentException("Expected JSON object or array")
+                    }
+                }
                 else -> throw IllegalArgumentException("Expected JSON array [...] or JSON object {...}")
             }
 
-            rawSites.map { raw ->
+            rawSites.mapNotNull { raw ->
                 val trimmedUrl = raw.url.trim()
+                if (trimmedUrl.isBlank()) return@mapNotNull null
+
                 val cleanUrl = if (trimmedUrl.startsWith("http://", ignoreCase = true) || trimmedUrl.startsWith("https://", ignoreCase = true)) {
                     trimmedUrl
                 } else {

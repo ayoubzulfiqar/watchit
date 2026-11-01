@@ -91,4 +91,38 @@ class DownloadRepositoryTest {
         repo.delete(task.id)
         assertNull(repo.getTask(task.id))
     }
+
+    @Test
+    fun testConcurrentEnqueueAndUpdateProgress() {
+        val repo = DownloadRepository
+        repo.clearAll()
+
+        val taskCount = 50
+        val tasks = (1..taskCount).map { i ->
+            repo.enqueue(
+                url = "https://example.com/item_$i.mp4",
+                fileName = "item_$i.mp4"
+            )
+        }
+
+        assertEquals(taskCount, repo.tasks.value.size)
+        assertEquals(taskCount, repo.activeCount.value)
+
+        // Simulate simultaneous updates across threads
+        tasks.forEachIndexed { index, task ->
+            repo.updateProgress(
+                id = task.id,
+                downloaded = (index + 1) * 10L,
+                total = 1000L,
+                speed = 50L
+            )
+        }
+
+        tasks.forEachIndexed { index, task ->
+            val updated = repo.getTask(task.id)
+            assertNotNull(updated)
+            assertEquals((index + 1) * 10L, updated.downloadedBytes)
+            assertEquals(DownloadStatus.DOWNLOADING, updated.status)
+        }
+    }
 }

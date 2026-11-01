@@ -1,6 +1,7 @@
 package com.ayoubzulfiqar.watchit.data.remote
 
 import io.ktor.client.HttpClient
+import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.statement.bodyAsText
@@ -11,7 +12,14 @@ import kotlinx.coroutines.withContext
 object HttpCatalogFetcher {
 
     private val client by lazy {
-        HttpClient()
+        HttpClient {
+            install(HttpTimeout) {
+                requestTimeoutMillis = 15000L
+                connectTimeoutMillis = 10000L
+                socketTimeoutMillis = 15000L
+            }
+            followRedirects = true
+        }
     }
 
     /**

@@ -35,6 +35,7 @@ object PlatformDownloader : DownloadRepository.DownloadEngineListener {
     private var appContext: Context? = null
 
     private val activeJobs = ConcurrentHashMap<String, Job>()
+    private val downloadScope = CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.IO)
 
     private val okHttpClient by lazy {
         OkHttpClient.Builder()
@@ -136,11 +137,16 @@ object PlatformDownloader : DownloadRepository.DownloadEngineListener {
 
     private fun startStreamingTask(task: DownloadTask) {
         DownloadRepository.updateStatus(task.id, DownloadStatus.DOWNLOADING)
-        val job = CoroutineScope(Dispatchers.IO).launch {
+        val job = downloadScope.launch {
             var streamSuccess = false
             val ctx = appContext
 
-            val downloadsDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+            val downloadsDir = try {
+                val pubDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+                if (pubDir != null && (pubDir.exists() || pubDir.mkdirs())) {
+                    pubDir
+                } else null
+            } catch (_: Exception) { null } ?: ctx?.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: ctx?.filesDir ?: File("/sdcard/Download")
             if (!downloadsDir.exists()) downloadsDir.mkdirs()
 
             val targetFile = if (!task.localFilePath.isNullOrBlank()) {
@@ -299,7 +305,12 @@ object PlatformDownloader : DownloadRepository.DownloadEngineListener {
         try {
             val bytes = Base64.decode(base64Data, Base64.DEFAULT)
             val baseName = sanitizeFileName(suggestedFileName.ifBlank { "download_${System.currentTimeMillis()}" })
-            val downloadsDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+            val downloadsDir = try {
+                val pubDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+                if (pubDir != null && (pubDir.exists() || pubDir.mkdirs())) {
+                    pubDir
+                } else null
+            } catch (_: Exception) { null } ?: context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: context.filesDir ?: File("/sdcard/Download")
             if (!downloadsDir.exists()) {
                 downloadsDir.mkdirs()
             }
