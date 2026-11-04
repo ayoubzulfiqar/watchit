@@ -272,4 +272,35 @@ class SiteJsonParserTest {
         assertEquals(1, sites.size)
         assertEquals("Data Site", sites[0].name)
     }
+
+    @Test
+    fun testMalformedEntriesAreSkippedNotFatal() {
+        val json = """
+            [
+              {"name": "Good", "url": "https://good.example"},
+              {"name": "Bad category type", "url": "https://bad.example", "hideSelectors": "not-a-list"},
+              "just a string",
+              {"name": "No url at all"},
+              {"name": "Also Good", "url": "also-good.example"}
+            ]
+        """.trimIndent()
+        val result = SiteJsonParser.parseSites(json)
+        assertTrue(result.isSuccess)
+        val names = result.getOrThrow().map { it.name }
+        assertEquals(listOf("Good", "Also Good"), names)
+    }
+
+    @Test
+    fun testAllEntriesMalformedIsAnError() {
+        val result = SiteJsonParser.parseSites("""[1, 2, "x"]""")
+        assertTrue(result.isFailure)
+    }
+
+    @Test
+    fun testBomAndWebsitesWrapperKey() {
+        val json = "\uFEFF" + """{"websites": [{"name": "W", "url": "https://w.example"}]}"""
+        val result = SiteJsonParser.parseSites(json)
+        assertTrue(result.isSuccess)
+        assertEquals("W", result.getOrThrow().single().name)
+    }
 }

@@ -90,23 +90,33 @@ WatchIt employs a decoupled layered architecture utilizing Kotlin Multiplatform'
 ## Core Engineering Subsystems
 
 ### 1. Ad & Tracker Shield Engine
-- **Network Level Blocking**: Intercepts requests via `ShieldWebViewClient.shouldInterceptRequest`, matching hosts against known ad, tracker, and telemetric networks.
-- **Intent & Popup Defense**: Intercepts `shouldOverrideUrlLoading` to neutralize malicious third-party redirect campaigns (`intent://`, `market://`, `tel:`, popunder redirects).
-- **Cosmetic Clutter Cleaning**: Injects client-side cleanup scripts targeting full-screen anti-adblock modals, opaque overlays, and fraudulent play buttons.
-- **Auditing & Threat Counter**: Tracks blocked threats in real time with an inspectable blocked-threat audit counter.
+- **Layered host database** (`ShieldFilterList`): a curated built-in list of 170+ ad / pop-under / push-spam / mining / tracker apex domains **plus downloadable filter lists** (`FilterListManager`): Peter Lowe's ad servers and the AdGuard DNS filter are enabled by default, StevenBlack's unified hosts is optional, and any hosts-file, AdBlock (`||host^`) or plain-domain URL can be added. Lists are cached as private files, refreshed weekly in the background and compiled into a sorted 64-bit-hash table (`HostBlocklist`), so 100k hosts cost under 1 MB and each lookup is a few binary searches.
+- **Precedence that never breaks the site you opened** (`ShieldPolicy.classify`): user allowlist → the site itself and its declared CDNs → block lists → known-safe infrastructure (video CDNs, captchas, download hosts) → unknown third parties.
+- **Network level**: `shouldInterceptRequest` drops blocked hosts and, for unknown third parties, obvious ad-delivery paths (`/pagead/`, `/adserver/`, `/popunder`, `/vast`, …). Main documents are governed by the navigation policy instead.
+- **Navigation / popup / download policy** (unit tested): *Aggressive* mode drops every cross-origin navigation, `window.open` pop-under, `intent://` hijack and silent third-party file download; *Relaxed* mode allows user-tapped links and server redirects. Popups are captured in a throw-away WebView so they can never bypass the shield.
+- **In-page hardening**: `window.open` to blocked hosts and programmatic clicks on hidden anchors are neutralised; alert/confirm/prompt spam is auto-dismissed; EME protected-media permission is granted so licensed players work.
+- **DOM cleaner**: hides iframes from blocked hosts and standard ad-sized third-party iframes (300x250, 728x90, 320x50, …), removes anti-adblock walls (and unlocks scrolling), and strips transparent full-screen click-jacking layers; it re-runs on DOM mutations and after taps.
+- **Per-page report**: the shield pill opens a report with blocked / cleaned / lifetime counters and every blocked host with its source; **Allow** unblocks a host (e.g. a video CDN caught by a list) and reloads. Custom allow / block rules are editable in Settings.
+- **Strict TLS**: certificate errors are never bypassed; load failures show an in-app error card with Retry / Open in browser.
 
 ### 2. Deep Media Sniffer & Stream Extractor
 - **Multimodal Stream Discovery**:
-  - **DOM Mutation Traversal**: Injected JavaScript monitors dynamically spawned `<video>`, `<source>`, and `<iframe>` elements.
-  - **XHR / Fetch Hooking**: Intercepts asynchronous media buffer requests in single-page applications (SPAs).
-  - **Chromium Request Sniffing**: Inspects native network requests for direct `.mp4`, `.m4v`, `.webm`, `.mkv`, `.m3u8` (HLS), and `.mpd` (DASH) content.
-- **Translucent Floating Sniffer Bar**: Displays detected streams non-obtrusively, letting users download or switch player modes without obstructing the background video.
+  - **DOM Mutation Traversal**: Injected JavaScript monitors dynamically spawned `<video>`, `<source>`, and `<iframe>` elements plus JW Player, Video.js and hls.js instances.
+  - **XHR / Fetch Hooking**: Intercepts asynchronous manifest requests in single-page applications (SPAs).
+  - **Chromium Request Sniffing**: Inspects native network requests for direct `.mp4`, `.m4v`, `.webm`, `.mkv`, `.mov`, `.m3u8` (HLS), and `.mpd` (DASH) content; ad-network hosts are excluded so pre-roll ads never pollute the list.
+- **Stream Capture Sheet**: Every stream found on the current page is listed (deduplicated, cleared on navigation) with per-stream **Download**, **CyberPlayer**, **External player** (VLC / MX Player via `ACTION_VIEW` with Referer headers) and **Copy URL** actions. The primary action follows the user's default player mode.
+- **CyberPlayer**: A clutter-free in-app HTML5 player page loaded with the originating site as base URL so protected CDNs still receive the right Referer and cookies.
+- **Watch Progress Tracking**: A throttled `timeupdate` hook reports playback position so "Continue Watching" shows real progress.
 
 ### 3. Resilient Multi-Segment Download Manager
-- **HTTP Range Multi-Chunking**: Splits downloads into sequential chunks using HTTP `Range: bytes=X-` headers, resuming interrupted transfers without data corruption.
-- **Foreground Service Survivability**: Backed by `WatchItDownloadService`, ensuring multi-hour file transfers persist when the app is backgrounded.
-- **Data Cap Protection**: Configurable "Download over Wi-Fi only" to prevent accidental mobile data consumption.
-- **Concurrent Queue Coordinator**: Regulates parallel active downloads (1, 2, 3, or 5 connections) to prevent bandwidth saturation.
+- **HTTP Range Resume**: Partial files are resumed with `Range: bytes=X-` headers; the target path is pinned when the transfer starts so a resume never appends to the wrong file.
+- **HLS Assembly Engine**: `.m3u8` streams are downloaded as real media files. Master playlists pick the highest-bandwidth rendition; `EXT-X-MAP` init segments, `EXT-X-BYTERANGE` and AES-128 encrypted segments (explicit or sequence-derived IV) are supported. Live and DRM (SAMPLE-AES) streams are rejected with a clear message.
+- **Auto-Retry with Back-off**: Network errors and 5xx responses retry up to three times; 4xx errors fail fast with the HTTP status.
+- **Foreground Service Survivability**: `WatchItDownloadService` keeps transfers alive in the background, shows speed / ETA / queue depth, and only notifies for downloads that completed in the current session.
+- **Persisted Queue**: Task records survive process death; in-flight transfers come back as resumable PAUSED entries. Failed and cancelled downloads live in their own tab with one-tap retry.
+- **Data Cap Protection**: "Download over Wi-Fi only" parks transfers on metered networks and auto-resumes them when Wi-Fi returns.
+- **Concurrent Queue Coordinator**: Enforces the configured limit (1, 2, 3, or 5) and starts queued tasks as slots free up.
+- **Writable Directory Resolution**: Files land in `Downloads/WatchIt` when the OS allows it, with automatic fallback to app-scoped storage; the resolved folder is shown in Settings.
 
 ### 4. Dynamic Catalog Engine & Cloud Synchronization
 - **Multi-Source Ingestion**:
@@ -121,8 +131,8 @@ WatchIt employs a decoupled layered architecture utilizing Kotlin Multiplatform'
 - **Diagnostic Network Latency Ping**: Tests round-trip latency to remote servers before syncing.
 
 ### 5. Unified Backup & Disaster Recovery
-- **Full App Backup**: Packages catalog sites, custom user additions, favorites, complete watch history, and remote mirror configurations into a single, versioned JSON backup document.
-- **One-Tap Restore**: Restores the complete configuration across devices with audit validation and error recovery.
+- **Full App Backup**: Packages catalog sites, favorites, complete watch history (with original timestamps and progress), remote mirrors and all preferences into a single, versioned JSON document.
+- **Merge Restore**: Restoring merges into existing data (newest history entry wins per URL, mirrors deduplicated by URL) instead of wiping it.
 
 ### 6. Multi-Palette Cyberpunk & AMOLED Engine
 - **Cyber Dark**: High-contrast dark violet surfaces with neon cyan (`#00F0FF`) and hot pink (`#FF007F`) accents.
@@ -130,6 +140,14 @@ WatchIt employs a decoupled layered architecture utilizing Kotlin Multiplatform'
 - **AMOLED Pitch Black**: Pure `#000000` true-black surfaces designed specifically for power conservation on modern OLED displays.
 
 ---
+
+## What's New in 2.5
+
+- **Shield engine rewrite**: downloadable filter lists (hashed, weekly refresh), precedence rules that protect the opened site, third-party ad-path blocking, in-page pop-under hardening, DOM cleaner for ad frames / anti-adblock walls / click-jacking layers, per-page blocked-host report with one-tap Allow, custom allow/block rules.
+- **Large catalogs**: O(N) import/dedupe, single-pass category aggregation, debounced search, sort modes (Favorites first / A→Z / Catalog order), background parsing for remote and pasted JSON. Verified with a 154-site, 20-category catalog on device with no dropped frames.
+
+- **Fixed**: hard-coded timestamps in backups and mirror sync info, history restore inverting order and losing timestamps, download records lost on restart, `clearAll` leaving transfers running, delete never removing files, settings (autoplay, JavaScript, hardware acceleration, download folder) not persisted, duplicate mirrors created on every sync, auto-sync and bundled import re-running every time the home screen appeared, pop-ups bypassing the shield through `window.open`, SSL errors being silently accepted, stream sheet dismissing on inner taps, `bbc.co.uk`-style domains collapsing to `co.uk`, naive percent-decoding, iOS-incompatible `System.currentTimeMillis()` in shared code, desktop storage being in-memory only, document-picker file names showing opaque ids, Android 13+ notifications never requested.
+- **New**: HLS downloader, CyberPlayer, external player hand-off, multi-stream capture sheet, Failed tab with retry, Wi-Fi-only parking + auto resume, concurrency limit enforcement, auto-retry, continue-watching rail with real progress, favorites filter, edit site (long-press), undo on delete, bookmark current page as a site, player "more" menu (copy / share / open in browser / rescan), history search and grouping, paste / pick-file import, theme-aware colors in light mode, persisted desktop storage.
 
 ## Project Directory Topology
 
@@ -148,16 +166,19 @@ watchit/
 │   │       ├── data/
 │   │       │   ├── catalog/DefaultCatalog.kt    # Default clean catalog baseline
 │   │       │   ├── local/PlatformStorage.kt     # Expect declarations for device file I/O
+│   │       │   ├── manager/AppBootstrap.kt      # One-time startup (shield rules, filter lists, bundled import, auto-sync)
+│   │       │   ├── shield/FilterListManager.kt  # Downloads, caches and compiles host filter lists
 │   │       │   ├── manager/CatalogSyncManager.kt# Remote sync coordinator
 │   │       │   ├── parser/SiteJsonParser.kt     # Resilient JSON deserializer
 │   │       │   ├── remote/HttpCatalogFetcher.kt # Ktor remote client & URL normalizer
 │   │       │   └── repository/                  # SiteRepository & HistoryRepository
 │   │       ├── domain/
-│   │       │   ├── download/                    # DownloadRepository, DownloadTask, MediaStreamInfo
+│   │       │   ├── download/                    # DownloadRepository (persisted), DownloadTask, MediaStreamInfo
+│   │       │   ├── download/hls/                # Dependency-free HLS playlist parser
 │   │       │   ├── model/SiteConfig.kt          # Immutable site domain entity
 │   │       │   ├── settings/AppSettings.kt      # Central reactive preferences engine
-│   │       │   └── shield/DomainMatcher.kt      # Whitelist, blacklist & domain extraction
-│   │       ├── player/                          # WebPlayerController & PlatformMediaHandler
+│   │       │   └── shield/                      # DomainMatcher, HostBlocklist, ShieldFilterList, ShieldPolicy
+│   │       ├── player/                          # WebPlayerController, PlatformMediaHandler, CyberPlayerPage
 │   │       └── presentation/
 │   │           ├── components/                  # Cyberpunk UI widgets, dialogs, SiteCard, FloatingBar
 │   │           ├── screens/
@@ -171,8 +192,9 @@ watchit/
 │   │   └── com/ayoubzulfiqar/watchit/
 │   │       ├── data/local/PlatformStorage.kt    # Android Storage & ActivityResultContracts picker
 │   │       └── player/
-│   │           ├── FullscreenWebChromeClient.kt # Custom video view & fullscreen coordinator
-│   │           ├── PlatformDownloader.kt        # OkHttp chunked downloader & foreground service
+│   │           ├── FullscreenWebChromeClient.kt # Fullscreen, popup interception, JS dialogs, DRM
+│   │           ├── HlsDownloadEngine.kt         # Segment assembler with AES-128 decryption
+│   │           ├── PlatformDownloader.kt        # OkHttp engine: queue, Wi-Fi gating, retry, resume
 │   │           ├── PlatformWebPlayer.android.kt # Android WebView & JS bridge integration
 │   │           └── ShieldWebViewClient.kt       # Ad blocker & media sniffer client
 │   ├── src@jvm/                                 # Desktop JVM Platform Implementations
@@ -208,7 +230,7 @@ Execute the full test suite across JVM and Android target configurations:
 ```bash
 ./kotlin test
 ```
-*Current test suite: **46 passing automated tests** verifying JSON parsing, URL normalization, state transitions, domain matching, and backup/restore integrity.*
+*Current test suite: **92 passing automated tests** covering JSON parsing (including malformed-entry recovery), URL normalization, HLS playlist parsing, filter-list parsing and hashed host matching, shield precedence / navigation / popup / download policy, large-catalog import performance, download queue state transitions, history restore ordering, formatters, domain extraction and backup/restore integrity.*
 
 ### Compiling Production & Debug Builds
 To build the Android Debug APK:
@@ -217,6 +239,17 @@ To build the Android Debug APK:
 ```
 The compiled APK will be generated at:
 `build/tasks/_androidApp_buildAndroidDebug/gradle-project-debug.apk`
+
+To build the R8-minified release APK (unsigned) and sign it:
+```bash
+./kotlin build -m androidApp -p android --variant=release
+BT=$ANDROID_HOME/build-tools/37.0.0
+$BT/zipalign -p -f 4 build/tasks/_androidApp_buildAndroidRelease/gradle-project-release-unsigned.apk WatchIt-release-aligned.apk
+$BT/apksigner sign --ks <your.keystore> --ks-key-alias <alias> --out WatchIt-release.apk WatchIt-release-aligned.apk
+```
+Amper can also sign automatically via `settings.android.signing` with a `keystore.properties` file. ProGuard/R8 keep rules live in `androidApp/proguard-rules.pro`.
+
+> **Note on "Load from path"**: on Android 10+ the file API can only read shared-storage files WatchIt created itself. For other files use **Pick JSON file from device** (Storage Access Framework) or a remote URL.
 
 ### Deploying to Connected Android Hardware
 1. Connect target device via USB or Wi-Fi with USB debugging enabled.
@@ -256,11 +289,10 @@ WatchIt accepts site catalogs as standard JSON arrays or single objects. Default
 ```
 
 ### Supported Categories
-- `ALL`
-- `VIDEO_SOCIAL`
-- `ANIME`
-- `STREAMING`
-- `CUSTOM`
+Categories are free-form. `VIDEO_SOCIAL`, `ANIME`, `STREAMING`, `MATURE` and `CUSTOM` get curated labels; any other value (e.g. `"Korean Drama"`) becomes its own filter chip automatically. `ALL` is reserved for the "All Sites" filter.
+
+### Optional Per-Site Fields
+`hideSelectors` (extra CSS selectors to hide), `safeCdnDomains` (hosts the shield must never block), `customCss`, `customJs` (run after every page load), `userAgentType` (`MOBILE` / `DESKTOP`), `isAdBlockEnabled`, `logoUrl`.
 
 ---
 

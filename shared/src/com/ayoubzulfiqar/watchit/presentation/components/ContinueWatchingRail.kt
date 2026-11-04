@@ -18,6 +18,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ayoubzulfiqar.watchit.domain.model.WatchHistory
@@ -28,7 +29,8 @@ import com.ayoubzulfiqar.watchit.presentation.theme.WatchItTheme
 fun ContinueWatchingRail(
     history: List<WatchHistory>,
     onResume: (WatchHistory) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    horizontalPadding: Dp = 16.dp
 ) {
     if (history.isEmpty()) return
     val theme = WatchItTheme.colors
@@ -37,7 +39,7 @@ fun ContinueWatchingRail(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 6.dp),
+                .padding(horizontal = horizontalPadding, vertical = 6.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -57,7 +59,7 @@ fun ContinueWatchingRail(
         }
 
         LazyRow(
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+            contentPadding = PaddingValues(horizontal = horizontalPadding, vertical = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             items(history, key = { it.id }) { item ->
@@ -145,7 +147,7 @@ fun ContinueWatchingCard(
                 Icon(
                     imageVector = CyberIcons.PlayArrow,
                     contentDescription = "Resume",
-                    tint = if (theme.isDark) Color.Black else Color.White,
+                    tint = theme.onPrimary,
                     modifier = Modifier.size(12.dp)
                 )
             }

@@ -6,6 +6,7 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import com.ayoubzulfiqar.watchit.domain.settings.AppSettings
 import com.ayoubzulfiqar.watchit.domain.settings.ThemeMode
 
 @Immutable
@@ -20,9 +21,15 @@ data class WatchItColors(
     val textSecondary: Color,
     val textMuted: Color,
     val primary: Color,
+    /** Text / icon color that is legible on top of [primary]. */
+    val onPrimary: Color,
     val secondary: Color,
+    /** Text / icon color that is legible on top of [secondary]. */
+    val onSecondary: Color,
     val accentPink: Color,
     val accentGreen: Color,
+    /** Text / icon color that is legible on top of [accentGreen]. */
+    val onAccentGreen: Color,
     val accentAmber: Color,
     val gradientPrimary: Brush,
     val isDark: Boolean
@@ -39,9 +46,12 @@ val DarkWatchItColors = WatchItColors(
     textSecondary = Color(0xFF9094A6),
     textMuted = Color(0xFF5E6278),
     primary = Color(0xFF00E5FF),     // Cyber Cyan
+    onPrimary = Color(0xFF05050A),
     secondary = Color(0xFFA855F7),   // Neon Purple
+    onSecondary = Color.White,
     accentPink = Color(0xFFFF2E63),
     accentGreen = Color(0xFF00E676),
+    onAccentGreen = Color(0xFF05050A),
     accentAmber = Color(0xFFFFB300),
     gradientPrimary = Brush.horizontalGradient(listOf(Color(0xFF00E5FF), Color(0xFFA855F7))),
     isDark = true
@@ -67,9 +77,12 @@ val LightWatchItColors = WatchItColors(
     textSecondary = Color(0xFF475569),  // Slate 600
     textMuted = Color(0xFF94A3B8),      // Slate 400
     primary = Color(0xFF0284C7),        // Ocean Cobalt 600
+    onPrimary = Color.White,
     secondary = Color(0xFF7C3AED),      // Royal Violet 600
+    onSecondary = Color.White,
     accentPink = Color(0xFFE11D48),
     accentGreen = Color(0xFF16A34A),
+    onAccentGreen = Color.White,
     accentAmber = Color(0xFFD97706),
     gradientPrimary = Brush.horizontalGradient(listOf(Color(0xFF0284C7), Color(0xFF7C3AED))),
     isDark = false
@@ -77,13 +90,13 @@ val LightWatchItColors = WatchItColors(
 
 val LocalWatchItColors = staticCompositionLocalOf { LightWatchItColors }
 
-// Global reactive theme controller
+// Global reactive theme controller (mirrors AppSettings.themeMode so the theme applies instantly)
 object ThemeManager {
     var themeMode by mutableStateOf(ThemeMode.LIGHT)
     val isDarkTheme: Boolean get() = themeMode != ThemeMode.LIGHT
 
     fun toggle() {
-        themeMode = if (isDarkTheme) ThemeMode.LIGHT else ThemeMode.DARK
+        AppSettings.setTheme(if (isDarkTheme) ThemeMode.LIGHT else ThemeMode.DARK)
     }
 }
 
@@ -92,23 +105,6 @@ object WatchItTheme {
         @Composable
         get() = LocalWatchItColors.current
 }
-
-// Backward compatibility references
-val CyberBackground: Color get() = Color(0xFF08080C)
-val CyberSurface: Color get() = Color(0xFF12121A)
-val CyberSurfaceVariant: Color get() = Color(0xFF181822)
-val CyberSurfaceHigh: Color get() = Color(0xFF20202E)
-val CyberBorder: Color get() = Color(0xFF262638)
-val CyberBorderSubtle: Color get() = Color(0xFF1E1E2C)
-val CyberCyan: Color get() = Color(0xFF00E5FF)
-val CyberPurple: Color get() = Color(0xFFA855F7)
-val CyberPink: Color get() = Color(0xFFFF2E63)
-val CyberGreen: Color get() = Color(0xFF00E676)
-val CyberAmber: Color get() = Color(0xFFFFB300)
-val CyberTextPrimary: Color get() = Color(0xFFF0F2F8)
-val CyberTextSecondary: Color get() = Color(0xFF9094A6)
-val CyberTextMuted: Color get() = Color(0xFF5E6278)
-val CyberGradientPrimary: Brush get() = Brush.horizontalGradient(listOf(Color(0xFF00E5FF), Color(0xFFA855F7)))
 
 private val DarkM3ColorScheme = darkColorScheme(
     primary = Color(0xFF00E5FF),

@@ -3,22 +3,15 @@ package com.ayoubzulfiqar.watchit.presentation.screens.player
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -35,8 +28,16 @@ import com.ayoubzulfiqar.watchit.domain.download.MediaStreamInfo
 import com.ayoubzulfiqar.watchit.domain.model.SiteCategory
 import com.ayoubzulfiqar.watchit.domain.model.SiteConfig
 import com.ayoubzulfiqar.watchit.domain.model.UserAgentType
+import com.ayoubzulfiqar.watchit.domain.settings.AppSettings
+import com.ayoubzulfiqar.watchit.domain.settings.FloatingButtonMode
+import com.ayoubzulfiqar.watchit.domain.shield.ShieldFilterList
+import com.ayoubzulfiqar.watchit.player.CyberPlayerPage
+import com.ayoubzulfiqar.watchit.player.PageLoadError
+import com.ayoubzulfiqar.watchit.player.PlatformMediaHandler
 import com.ayoubzulfiqar.watchit.player.PlatformWebPlayer
+import com.ayoubzulfiqar.watchit.player.ShieldEvent
 import com.ayoubzulfiqar.watchit.player.WebPlayerController
+import com.ayoubzulfiqar.watchit.presentation.components.AddSiteDialog
 import com.ayoubzulfiqar.watchit.presentation.components.FloatingControlBar
 import com.ayoubzulfiqar.watchit.presentation.components.PlatformBackHandler
 import com.ayoubzulfiqar.watchit.presentation.components.ShieldStatsModal
@@ -44,6 +45,13 @@ import com.ayoubzulfiqar.watchit.presentation.components.StreamDownloadModal
 import com.ayoubzulfiqar.watchit.presentation.screens.downloads.DownloadsView
 import com.ayoubzulfiqar.watchit.presentation.theme.CyberIcons
 import com.ayoubzulfiqar.watchit.presentation.theme.WatchItTheme
+import com.ayoubzulfiqar.watchit.presentation.util.Formatters
+import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import kotlinx.coroutines.launch
 
 data class PlayerScreen(
     val siteId: String,
@@ -57,6 +65,10 @@ data class PlayerScreen(
         val navigator = LocalNavigator.currentOrThrow
         val siteRepository = remember { SiteRepository() }
         val historyRepository = remember { HistoryRepository() }
+        val clipboardManager = LocalClipboardManager.current
+        val scope = rememberCoroutineScope()
+        val snackbarHostState = remember { SnackbarHostState() }
+        val theme = WatchItTheme.colors
 
         val site = remember(siteId, initialUrl) {
             siteRepository.getSiteById(siteId) ?: if (!initialUrl.isNullOrBlank()) {
@@ -74,25 +86,110 @@ data class PlayerScreen(
 
         var controller by remember { mutableStateOf<WebPlayerController?>(null) }
         var progress by remember { mutableIntStateOf(0) }
-        var blockedCount by remember { mutableIntStateOf(0) }
         var canGoBack by remember { mutableStateOf(false) }
         var canGoForward by remember { mutableStateOf(false) }
-        var isDesktopMode by remember(site) { mutableStateOf(site?.userAgentType == UserAgentType.DESKTOP) }
+        var isDesktopMode by remember(site) {
+            mutableStateOf(site?.userAgentType == UserAgentType.DESKTOP || AppSettings.defaultUserAgentMode == UserAgentType.DESKTOP)
+        }
         var showShieldStats by remember { mutableStateOf(false) }
         var showDownloadsOverlay by remember { mutableStateOf(false) }
-        var detectedStream by remember { mutableStateOf<MediaStreamInfo?>(null) }
-        var showDownloadSheet by remember { mutableStateOf(false) }
-        val activeDownloads by DownloadRepository.activeCount.collectAsState(0)
+        var showStreamSheet by remember { mutableStateOf(false) }
+        var showBookmarkDialog by remember { mutableStateOf(false) }
+        val detectedStreams = remember { mutableStateListOf<MediaStreamInfo>() }
+        val blockedHosts = remember { mutableStateMapOf<String, Int>() }
+        var cosmeticRemoved by remember { mutableIntStateOf(0) }
+        var pageError by remember { mutableStateOf<PageLoadError?>(null) }
+        var streamHintShown by remember { mutableStateOf(false) }
+        val activeDownloads by DownloadRepository.activeCount.collectAsState()
+
+        // Everything the shield stopped on this page (network, navigation, popups, downloads).
+        val blockedCount = blockedHosts.values.sum()
 
         var currentUrl by remember { mutableStateOf(initialUrl ?: site?.url ?: "") }
         var currentTitle by remember { mutableStateOf(site?.name ?: "WatchIt Player") }
-        val theme = WatchItTheme.colors
 
-        // Intercept hardware/gesture Back key: go back in WebView history if possible!
+        val snifferMode = AppSettings.floatingSnifferButton
+        val showStreamButton = when (snifferMode) {
+            FloatingButtonMode.HIDDEN -> false
+            FloatingButtonMode.ALWAYS -> true
+            FloatingButtonMode.ONLY_WHEN_STREAM_FOUND -> detectedStreams.isNotEmpty()
+        }
+
+        fun toast(message: String) {
+            scope.launch { snackbarHostState.showSnackbar(message, duration = SnackbarDuration.Short) }
+        }
+
+        fun pageKey(url: String): String = url.substringBefore('#')
+
+        val onStreamDetected: (MediaStreamInfo) -> Unit = { stream ->
+            if (AppSettings.isAutoSniffEnabled &&
+                !ShieldFilterList.isBlockedHost(stream.host) &&
+                detectedStreams.none { it.url == stream.url }
+            ) {
+                detectedStreams.add(0, stream)
+                while (detectedStreams.size > MAX_TRACKED_STREAMS) {
+                    detectedStreams.removeAt(detectedStreams.size - 1)
+                }
+                if (!streamHintShown && snifferMode != FloatingButtonMode.HIDDEN) {
+                    streamHintShown = true
+                    toast("Stream captured. Tap the green pill to download or play it.")
+                }
+            }
+        }
+
+        fun enqueueDownload(stream: MediaStreamInfo) {
+            if (stream.isDash) {
+                toast("DASH manifests can't be downloaded as a file. Use an external player.")
+                return
+            }
+            if (DownloadRepository.hasActiveTaskForUrl(stream.url)) {
+                toast("This stream is already downloading.")
+                return
+            }
+            val ext = stream.suggestedExtension
+            val base = Formatters.safeFileName(stream.title.ifBlank { site?.name ?: "video" }, 64)
+            val fileName = if (base.lowercase().endsWith(".$ext")) base else "$base.$ext"
+            DownloadRepository.enqueue(
+                url = stream.url,
+                fileName = fileName,
+                referer = currentUrl,
+                mimeType = stream.mimeType
+            )
+            scope.launch {
+                val result = snackbarHostState.showSnackbar(
+                    message = "Download started: $fileName",
+                    actionLabel = "VIEW",
+                    duration = SnackbarDuration.Short
+                )
+                if (result == SnackbarResult.ActionPerformed) showDownloadsOverlay = true
+            }
+        }
+
+        fun playInCyberPlayer(stream: MediaStreamInfo) {
+            val ctrl = controller
+            if (ctrl == null) {
+                toast("Player is not ready yet.")
+                return
+            }
+            val argb = theme.primary.toArgb()
+            val hex = "#" + (argb and 0xFFFFFF).toString(16).padStart(6, '0').uppercase()
+            ctrl.loadHtml(CyberPlayerPage.build(stream, hex), currentUrl.ifBlank { site?.url ?: "https://localhost/" })
+            showStreamSheet = false
+        }
+
+        fun playExternally(stream: MediaStreamInfo) {
+            val ok = PlatformMediaHandler.openExternalUrl(stream.url, stream.mimeType ?: "video/*", currentUrl)
+            if (!ok) toast("No external player found for this stream.")
+            else showStreamSheet = false
+        }
+
+        // Hardware / gesture Back: close overlays first, then web history, then leave the player.
         PlatformBackHandler(enabled = true) {
-            val handled = controller?.goBack() == true
-            if (!handled) {
-                navigator.pop()
+            when {
+                showStreamSheet -> showStreamSheet = false
+                showShieldStats -> showShieldStats = false
+                controller?.goBack() == true -> Unit
+                else -> navigator.pop()
             }
         }
 
@@ -102,7 +199,6 @@ data class PlayerScreen(
                 .background(theme.background)
         ) {
             if (site != null) {
-                // Main Embedded Player fills the entire screen
                 PlatformWebPlayer(
                     site = site,
                     initialUrl = initialUrl ?: site.url,
@@ -119,6 +215,13 @@ data class PlayerScreen(
                         )
                     },
                     onUrlChanged = { url ->
+                        if (pageKey(url) != pageKey(currentUrl)) {
+                            detectedStreams.clear()
+                            blockedHosts.clear()
+                            cosmeticRemoved = 0
+                            streamHintShown = false
+                            currentTitle = ""
+                        }
                         currentUrl = url
                         historyRepository.recordWatch(
                             siteId = site.id,
@@ -129,14 +232,40 @@ data class PlayerScreen(
                         )
                     },
                     onProgressChanged = { progress = it },
-                    onBlockedCountChanged = { blockedCount = it },
+                    onBlockedCountChanged = { /* per-page count is derived from shield events */ },
                     canGoBackState = { canGoBack = it },
                     canGoForwardState = { canGoForward = it },
                     controllerRef = { controller = it },
-                    onMediaDetected = { stream ->
-                        detectedStream = stream
-                    }
+                    onMediaDetected = onStreamDetected,
+                    onPlaybackProgress = { fraction ->
+                        historyRepository.updateProgress(currentUrl, fraction)
+                    },
+                    onShieldEvent = { event ->
+                        if (event.kind == ShieldEvent.Kind.COSMETIC_REMOVED) {
+                            cosmeticRemoved += event.count
+                        } else if (event.host.isNotBlank()) {
+                            blockedHosts[event.host] = (blockedHosts[event.host] ?: 0) + event.count
+                        }
+                    },
+                    onPageError = { pageError = it }
                 )
+
+                pageError?.let { error ->
+                    PageErrorOverlay(
+                        error = error,
+                        onRetry = {
+                            pageError = null
+                            controller?.reload()
+                        },
+                        onOpenInBrowser = {
+                            if (!PlatformMediaHandler.openInBrowser(error.url.ifBlank { currentUrl })) toast("Could not open a browser.")
+                        },
+                        onDismiss = { pageError = null },
+                        modifier = Modifier
+                            .align(Alignment.Center)
+                            .padding(24.dp)
+                    )
+                }
 
                 // Top Glowing Progress Bar with statusBarsPadding
                 AnimatedVisibility(
@@ -148,7 +277,7 @@ data class PlayerScreen(
                         .statusBarsPadding()
                 ) {
                     LinearProgressIndicator(
-                        progress = progress / 100f,
+                        progress = { progress / 100f },
                         color = theme.primary,
                         trackColor = theme.background,
                         modifier = Modifier
@@ -157,7 +286,14 @@ data class PlayerScreen(
                     )
                 }
 
-                // Floating Controls Overlay (Docked safely ABOVE the Android system navigation bar)
+                SnackbarHost(
+                    hostState = snackbarHostState,
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .navigationBarsPadding()
+                        .padding(bottom = 72.dp)
+                )
+
                 FloatingControlBar(
                     canGoBack = canGoBack,
                     canGoForward = canGoForward,
@@ -165,12 +301,12 @@ data class PlayerScreen(
                     isImmersiveMode = controller?.isImmersiveMode() == true,
                     blockedCount = blockedCount,
                     activeDownloadCount = activeDownloads,
-                    hasDetectedStream = detectedStream != null,
+                    showStreamButton = showStreamButton,
+                    streamCount = detectedStreams.size,
+                    currentUrl = currentUrl,
                     onBack = {
                         val handled = controller?.goBack() == true
-                        if (!handled) {
-                            if (navigator.canPop) navigator.pop()
-                        }
+                        if (!handled && navigator.canPop) navigator.pop()
                     },
                     onForward = { controller?.goForward() },
                     onReload = { controller?.reload() },
@@ -178,24 +314,49 @@ data class PlayerScreen(
                     onToggleImmersive = { controller?.toggleImmersiveMode() },
                     onShowShieldStats = { showShieldStats = true },
                     onShowDownloads = { showDownloadsOverlay = true },
-                    onDownloadStream = { showDownloadSheet = true },
+                    onDownloadStream = { showStreamSheet = true },
+                    onCopyLink = {
+                        clipboardManager.setText(AnnotatedString(currentUrl))
+                        toast("Link copied")
+                    },
+                    onShareLink = {
+                        if (!PlatformMediaHandler.shareText(currentUrl, currentTitle)) {
+                            clipboardManager.setText(AnnotatedString(currentUrl))
+                            toast("Sharing unavailable. Link copied instead.")
+                        }
+                    },
+                    onOpenInBrowser = {
+                        if (!PlatformMediaHandler.openInBrowser(currentUrl)) toast("Could not open a browser.")
+                    },
+                    onBookmarkPage = { showBookmarkDialog = true },
+                    onRescanStreams = {
+                        controller?.rescanMedia()
+                        showStreamSheet = true
+                    },
                     onClose = { if (navigator.canPop) navigator.pop() },
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
-                        .navigationBarsPadding() // Crucial: lifts floating controls above system navigation buttons!
+                        .navigationBarsPadding()
                         .padding(bottom = 16.dp)
                 )
 
-                // Shield Stats Modal
                 if (showShieldStats) {
                     ShieldStatsModal(
                         site = site,
                         blockedCount = blockedCount,
+                        blockedHosts = blockedHosts.toMap(),
+                        cosmeticRemoved = cosmeticRemoved,
+                        onAllowHost = { host ->
+                            AppSettings.allowlistHost(host)
+                            blockedHosts.remove(host)
+                            showShieldStats = false
+                            toast("Allowed $host. Reloading page.")
+                            controller?.reload()
+                        },
                         onDismiss = { showShieldStats = false }
                     )
                 }
 
-                // In-player full-screen Downloads modal (keeps player loaded without resetting page)
                 if (showDownloadsOverlay) {
                     Dialog(
                         onDismissRequest = { showDownloadsOverlay = false },
@@ -211,29 +372,39 @@ data class PlayerScreen(
                     }
                 }
 
-                // Stream Download Sheet Modal
-                if (showDownloadSheet && detectedStream != null) {
+                if (showBookmarkDialog) {
+                    AddSiteDialog(
+                        onDismiss = { showBookmarkDialog = false },
+                        onAdd = { newSite ->
+                            siteRepository.addCustomSite(newSite)
+                            toast("Saved ${newSite.name} to your catalog")
+                        },
+                        initialUrl = currentUrl,
+                        initialName = currentTitle.takeIf { it.isNotBlank() && it != site.name } ?: "",
+                        categorySuggestions = siteRepository.getKnownCategories()
+                    )
+                }
+
+                if (showStreamSheet) {
                     StreamDownloadModal(
-                        stream = detectedStream!!,
-                        onDismiss = { showDownloadSheet = false },
-                        onConfirmDownload = {
-                            val stream = detectedStream!!
-                            val ext = when {
-                                stream.mimeType?.contains("mp4", ignoreCase = true) == true -> "mp4"
-                                stream.mimeType?.contains("webm", ignoreCase = true) == true -> "webm"
-                                stream.mimeType?.contains("mpegurl", ignoreCase = true) == true || stream.url.contains(".m3u8") -> "m3u8"
-                                else -> "mp4"
-                            }
-                            val cleanTitle = stream.title.replace(Regex("[^a-zA-Z0-9._-]"), "_").take(40)
-                            val fileName = if (cleanTitle.endsWith(".$ext", ignoreCase = true)) cleanTitle else "$cleanTitle.$ext"
-                            DownloadRepository.enqueue(
-                                url = stream.url,
-                                fileName = fileName,
-                                referer = currentUrl,
-                                mimeType = stream.mimeType
-                            )
-                            showDownloadSheet = false
-                        }
+                        streams = detectedStreams.toList(),
+                        defaultPlayerMode = AppSettings.defaultPlayerMode,
+                        onDismiss = { showStreamSheet = false },
+                        onDownload = { stream ->
+                            enqueueDownload(stream)
+                            showStreamSheet = false
+                        },
+                        onPlayInApp = { stream -> playInCyberPlayer(stream) },
+                        onPlayExternal = { stream -> playExternally(stream) },
+                        onCopyUrl = { stream ->
+                            clipboardManager.setText(AnnotatedString(stream.url))
+                            toast("Stream URL copied")
+                        },
+                        onRescan = {
+                            controller?.rescanMedia()
+                            toast("Scanning page for streams...")
+                        },
+                        onClearAll = { detectedStreams.clear() }
                     )
                 }
             } else {
@@ -243,10 +414,70 @@ data class PlayerScreen(
                         .statusBarsPadding(),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text("Error: Website configuration not found.", color = theme.primary, fontSize = 16.sp)
+                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text("Website configuration not found.", color = theme.textPrimary, fontSize = 16.sp)
+                        TextButton(onClick = { if (navigator.canPop) navigator.pop() }) {
+                            Text("Go back", color = theme.primary)
+                        }
+                    }
                 }
             }
         }
     }
+
+    companion object {
+        private const val MAX_TRACKED_STREAMS = 30
+    }
 }
 
+@Composable
+private fun PageErrorOverlay(
+    error: PageLoadError,
+    onRetry: () -> Unit,
+    onOpenInBrowser: () -> Unit,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val theme = WatchItTheme.colors
+    Column(
+        modifier = modifier
+            .widthIn(max = 440.dp)
+            .clip(RoundedCornerShape(20.dp))
+            .background(theme.surface)
+            .border(1.dp, theme.accentPink.copy(alpha = 0.6f), RoundedCornerShape(20.dp))
+            .padding(22.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Icon(CyberIcons.Error, contentDescription = null, tint = theme.accentPink, modifier = Modifier.size(40.dp))
+        Text("Page could not be loaded", color = theme.textPrimary, fontSize = 17.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+        Text(error.description, color = theme.textSecondary, fontSize = 13.sp, textAlign = TextAlign.Center)
+        if (error.url.isNotBlank()) {
+            Text(Formatters.shortUrl(error.url, 70), color = theme.textMuted, fontSize = 11.sp, textAlign = TextAlign.Center)
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(
+                onClick = onRetry,
+                colors = ButtonDefaults.buttonColors(containerColor = theme.primary, contentColor = theme.onPrimary),
+                shape = RoundedCornerShape(10.dp)
+            ) {
+                Icon(CyberIcons.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(modifier = Modifier.width(6.dp))
+                Text("Retry", fontWeight = FontWeight.Bold)
+            }
+            OutlinedButton(
+                onClick = onOpenInBrowser,
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = theme.primary),
+                border = androidx.compose.foundation.BorderStroke(1.dp, theme.primary),
+                shape = RoundedCornerShape(10.dp)
+            ) {
+                Icon(CyberIcons.OpenInNew, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(modifier = Modifier.width(6.dp))
+                Text("Browser", fontWeight = FontWeight.Bold)
+            }
+        }
+        TextButton(onClick = onDismiss) {
+            Text("Dismiss", color = theme.textMuted, fontSize = 12.sp)
+        }
+    }
+}

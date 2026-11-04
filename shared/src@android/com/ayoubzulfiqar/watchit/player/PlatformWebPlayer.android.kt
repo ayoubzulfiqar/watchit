@@ -4,6 +4,9 @@ import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
+import android.net.Uri
+import android.os.Handler
+import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
 import android.webkit.CookieManager
@@ -19,8 +22,13 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.ayoubzulfiqar.watchit.domain.download.MediaStreamInfo
 import com.ayoubzulfiqar.watchit.domain.model.SiteConfig
+import com.ayoubzulfiqar.watchit.domain.settings.AppSettings
+import com.ayoubzulfiqar.watchit.domain.shield.ShieldPolicy
 
 private fun Context.findActivity(): Activity? {
     var ctx = this
@@ -36,18 +44,48 @@ const val DESKTOP_USER_AGENT =
 const val MOBILE_USER_AGENT =
     "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36"
 
+/**
+ * JavaScript bridge. Every callback is marshalled to the main thread because WebView invokes
+ * `@JavascriptInterface` methods on a dedicated JS thread.
+ */
 class WatchItJsBridge(
     private val context: Context,
+    private val site: SiteConfig,
     private val onUrlChanged: (String) -> Unit,
     private val onTitleChanged: (String) -> Unit,
     private val onSpaNavigated: () -> Unit = {},
-    private val onMediaDetected: (MediaStreamInfo) -> Unit = {}
+    private val onMediaDetected: (MediaStreamInfo) -> Unit = {},
+    private val onPlaybackProgress: (Float) -> Unit = {},
+    private val onShieldEvent: (ShieldEvent) -> Unit = {}
 ) {
+    private val mainHandler = Handler(Looper.getMainLooper())
+
+    /** Synchronous query used by the injected DOM cleaner (runs on the JS thread; lists are volatile). */
+    @JavascriptInterface
+    fun isBlockedHost(host: String): Boolean {
+        if (host.isBlank() || !AppSettings.isGlobalShieldEnabled || !site.isAdBlockEnabled) return false
+        return ShieldPolicy.classify(host, site) == ShieldPolicy.HostClass.BLOCKED
+    }
+
+    @JavascriptInterface
+    fun onCosmeticRemoved(count: Int) {
+        if (count <= 0) return
+        mainHandler.post { onShieldEvent(ShieldEvent(ShieldEvent.Kind.COSMETIC_REMOVED, "", count)) }
+    }
+
+    @JavascriptInterface
+    fun onPopupBlocked(host: String) {
+        AppSettings.incrementBlockedCounter()
+        mainHandler.post { onShieldEvent(ShieldEvent(ShieldEvent.Kind.POPUP_BLOCKED, host)) }
+    }
+
     @JavascriptInterface
     fun onUrlChange(url: String, title: String) {
-        if (url.isNotBlank()) onUrlChanged(url)
-        if (title.isNotBlank()) onTitleChanged(title)
-        onSpaNavigated()
+        mainHandler.post {
+            if (url.isNotBlank()) onUrlChanged(url)
+            if (title.isNotBlank()) onTitleChanged(title)
+            onSpaNavigated()
+        }
     }
 
     @JavascriptInterface
@@ -61,30 +99,35 @@ class WatchItJsBridge(
     }
 
     @JavascriptInterface
-    fun triggerDownload(url: String, fileName: String, referer: String? = null) {
+    fun triggerDownload(url: String, fileName: String, referer: String?) {
         PlatformDownloader.downloadUrl(
             context = context,
             url = url,
-            contentDisposition = "attachment; filename=\"$fileName\"",
+            contentDisposition = if (fileName.isNotBlank()) "attachment; filename=\"$fileName\"" else null,
             referer = referer
         )
     }
 
     @JavascriptInterface
     fun onMediaDetected(url: String, title: String, mimeType: String, isSegmented: Boolean) {
-        android.util.Log.i("WatchItJsBridge", "onMediaDetected: url=$url, title=$title, mime=$mimeType, isSegmented=$isSegmented")
-        if (url.isNotBlank()) {
-            android.os.Handler(android.os.Looper.getMainLooper()).post {
-                onMediaDetected(
-                    MediaStreamInfo(
-                        url = url,
-                        title = title.ifBlank { "Media Stream" },
-                        mimeType = mimeType.ifBlank { "video/mp4" },
-                        isSegmented = isSegmented
-                    )
+        if (url.isBlank()) return
+        mainHandler.post {
+            onMediaDetected(
+                MediaStreamInfo(
+                    url = url,
+                    title = title.ifBlank { "Media Stream" },
+                    mimeType = mimeType.ifBlank { "video/mp4" },
+                    isSegmented = isSegmented
                 )
-            }
+            )
         }
+    }
+
+    @JavascriptInterface
+    fun onPlaybackProgress(currentTime: Double, duration: Double) {
+        if (duration <= 0.0 || currentTime.isNaN() || duration.isNaN()) return
+        val fraction = (currentTime / duration).toFloat().coerceIn(0f, 1f)
+        mainHandler.post { onPlaybackProgress(fraction) }
     }
 }
 
@@ -102,15 +145,32 @@ actual fun PlatformWebPlayer(
     canGoBackState: (Boolean) -> Unit,
     canGoForwardState: (Boolean) -> Unit,
     controllerRef: (WebPlayerController) -> Unit,
-    onMediaDetected: (MediaStreamInfo) -> Unit
+    onMediaDetected: (MediaStreamInfo) -> Unit,
+    onPlaybackProgress: (Float) -> Unit,
+    onShieldEvent: (ShieldEvent) -> Unit,
+    onPageError: (PageLoadError?) -> Unit
 ) {
     val context = LocalContext.current
     val activity = remember(context) { context.findActivity() }
+    val lifecycleOwner = LocalLifecycleOwner.current
 
     var webViewInstance by remember { mutableStateOf<WebView?>(null) }
     var chromeClientInstance by remember { mutableStateOf<FullscreenWebChromeClient?>(null) }
     var blockedCount by remember { mutableIntStateOf(0) }
     var isImmersive by remember { mutableStateOf(false) }
+
+    // Pause media/timers when the app goes to the background unless background audio is enabled.
+    DisposableEffect(lifecycleOwner, webViewInstance) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_PAUSE -> if (!AppSettings.isBackgroundAudioEnabled) webViewInstance?.onPause()
+                Lifecycle.Event.ON_RESUME -> webViewInstance?.onResume()
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     DisposableEffect(activity) {
         onDispose {
@@ -120,6 +180,7 @@ actual fun PlatformWebPlayer(
                 insetsController.hide(WindowInsetsCompat.Type.statusBars())
             }
             try {
+                chromeClientInstance?.onHideCustomView()
                 webViewInstance?.apply {
                     stopLoading()
                     loadUrl("about:blank")
@@ -128,7 +189,8 @@ actual fun PlatformWebPlayer(
                     destroy()
                 }
                 webViewInstance = null
-            } catch (_: Exception) {}
+            } catch (_: Exception) {
+            }
         }
     }
 
@@ -151,9 +213,7 @@ actual fun PlatformWebPlayer(
                 return false
             }
 
-            override fun canGoForward(): Boolean {
-                return webViewInstance?.canGoForward() == true
-            }
+            override fun canGoForward(): Boolean = webViewInstance?.canGoForward() == true
 
             override fun goForward(): Boolean {
                 val wv = webViewInstance ?: return false
@@ -172,9 +232,11 @@ actual fun PlatformWebPlayer(
                 webViewInstance?.loadUrl(url)
             }
 
-            override fun isFullscreen(): Boolean {
-                return chromeClientInstance?.isFullscreen() == true
+            override fun loadHtml(html: String, baseUrl: String) {
+                webViewInstance?.loadDataWithBaseURL(baseUrl, html, "text/html", "utf-8", null)
             }
+
+            override fun isFullscreen(): Boolean = chromeClientInstance?.isFullscreen() == true
 
             override fun exitFullscreen(): Boolean {
                 return if (chromeClientInstance?.isFullscreen() == true) {
@@ -199,6 +261,10 @@ actual fun PlatformWebPlayer(
             }
 
             override fun isImmersiveMode(): Boolean = isImmersive
+
+            override fun rescanMedia() {
+                webViewInstance?.evaluateJavascript("window._watchitScanMedia && window._watchitScanMedia();", null)
+            }
         }
     }
 
@@ -227,48 +293,66 @@ actual fun PlatformWebPlayer(
                     ViewGroup.LayoutParams.MATCH_PARENT
                 )
                 webViewInstance = this
-                keepScreenOn = true // Wakelock during playback
+                keepScreenOn = true
 
-                // Enable first & third party cookies for authenticated cross-origin video CDNs (TikTok, etc.)
+                setLayerType(
+                    if (AppSettings.isHardwareAccelerationEnabled) View.LAYER_TYPE_HARDWARE else View.LAYER_TYPE_NONE,
+                    null
+                )
+
                 val cookieManager = CookieManager.getInstance()
                 cookieManager.setAcceptCookie(true)
                 cookieManager.setAcceptThirdPartyCookies(this, true)
 
                 settings.apply {
-                    javaScriptEnabled = true
+                    javaScriptEnabled = AppSettings.isJavaScriptEnabled
                     domStorageEnabled = true
                     databaseEnabled = true
-                    allowFileAccess = true
-                    allowContentAccess = true
+                    allowFileAccess = false
+                    allowContentAccess = false
                     setSupportMultipleWindows(true)
-                    javaScriptCanOpenWindowsAutomatically = true
-                    mediaPlaybackRequiresUserGesture = false
-                    mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
+                    javaScriptCanOpenWindowsAutomatically = !AppSettings.isAggressivePopupBlocking
+                    mediaPlaybackRequiresUserGesture = !AppSettings.autoPlayVideos
+                    mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
                     cacheMode = WebSettings.LOAD_DEFAULT
                     useWideViewPort = true
                     loadWithOverviewMode = true
+                    textZoom = 100
+                    offscreenPreRaster = true
                     userAgentString = if (isDesktopMode) DESKTOP_USER_AGENT else MOBILE_USER_AGENT
                 }
 
                 val bridge = WatchItJsBridge(
                     context = ctx,
+                    site = site,
                     onUrlChanged = onUrlChanged,
                     onTitleChanged = onTitleChanged,
                     onSpaNavigated = {
-                        post {
-                            canGoBackState(canGoBack())
-                            canGoForwardState(canGoForward())
-                        }
+                        canGoBackState(canGoBack())
+                        canGoForwardState(canGoForward())
                     },
-                    onMediaDetected = onMediaDetected
+                    onMediaDetected = onMediaDetected,
+                    onPlaybackProgress = onPlaybackProgress,
+                    onShieldEvent = onShieldEvent
                 )
                 addJavascriptInterface(bridge, "WatchItBridge")
 
                 setDownloadListener { url, userAgent, contentDisposition, mimetype, _ ->
+                    val dlHost = try { Uri.parse(url).host ?: "" } catch (_: Exception) { "" }
+                    if (!url.startsWith("blob:") && !url.startsWith("data:") &&
+                        AppSettings.isGlobalShieldEnabled && site.isAdBlockEnabled &&
+                        ShieldPolicy.classify(dlHost, site) == ShieldPolicy.HostClass.BLOCKED
+                    ) {
+                        AppSettings.incrementBlockedCounter()
+                        blockedCount++
+                        onBlockedCountChanged(blockedCount)
+                        onShieldEvent(ShieldEvent(ShieldEvent.Kind.DOWNLOAD_BLOCKED, dlHost))
+                        return@setDownloadListener
+                    }
                     if (url.startsWith("blob:") || url.startsWith("data:")) {
                         val guessedName = URLUtil.guessFileName(url, contentDisposition, mimetype)
-                        val encodedUrl = url.replace("'", "\\'")
-                        val encodedName = guessedName.replace("'", "\\'")
+                        val encodedUrl = url.replace("\\", "\\\\").replace("'", "\\'")
+                        val encodedName = guessedName.replace("\\", "\\\\").replace("'", "\\'")
                         evaluateJavascript(
                             """
                             (function() {
@@ -309,7 +393,25 @@ actual fun PlatformWebPlayer(
 
                 val chromeClient = FullscreenWebChromeClient(
                     activity = activity,
-                    onProgressChangedCallback = onProgressChanged
+                    onProgressChangedCallback = onProgressChanged,
+                    onTitleReceived = onTitleChanged,
+                    popupPolicy = { url, isUserGesture ->
+                        val host = try { Uri.parse(url).host ?: "" } catch (_: Exception) { "" }
+                        ShieldPolicy.allowPopup(
+                            host = host,
+                            site = site,
+                            shieldEnabled = AppSettings.isGlobalShieldEnabled,
+                            aggressive = AppSettings.isAggressivePopupBlocking,
+                            isUserGesture = isUserGesture
+                        )
+                    },
+                    onPopupBlocked = {
+                        AppSettings.incrementBlockedCounter()
+                        blockedCount++
+                        onBlockedCountChanged(blockedCount)
+                        onShieldEvent(ShieldEvent(ShieldEvent.Kind.POPUP_BLOCKED, "popup"))
+                    },
+                    suppressJsDialogs = { AppSettings.isAggressivePopupBlocking }
                 )
                 chromeClientInstance = chromeClient
                 webChromeClient = chromeClient
@@ -326,16 +428,18 @@ actual fun PlatformWebPlayer(
                         canGoBackState(canBack)
                         canGoForwardState(canForward)
                     },
-                    onMediaDetected = onMediaDetected
+                    onMediaDetected = onMediaDetected,
+                    onShieldEvent = onShieldEvent,
+                    onPageError = onPageError
                 )
 
                 loadUrl(initialUrl)
             }
         },
         update = { webView ->
-            webViewInstance = webView
             if (webView.layoutParams?.height != ViewGroup.LayoutParams.MATCH_PARENT ||
-                webView.layoutParams?.width != ViewGroup.LayoutParams.MATCH_PARENT) {
+                webView.layoutParams?.width != ViewGroup.LayoutParams.MATCH_PARENT
+            ) {
                 webView.layoutParams = ViewGroup.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.MATCH_PARENT

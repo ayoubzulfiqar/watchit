@@ -44,12 +44,52 @@ actual object PlatformStorage {
         } catch (_: Exception) {}
     }
 
+    /**
+     * Scoped storage (Android 10+) only lets the File API read shared files this app created.
+     * For anything else we try the MediaStore Downloads collection by display name before giving up.
+     */
+    private fun readViaMediaStore(path: String): String? {
+        val ctx = appContext ?: return null
+        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.Q) return null
+        val displayName = path.substringAfterLast('/')
+        if (displayName.isBlank()) return null
+        val collections = listOf(
+            android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+            android.provider.MediaStore.Files.getContentUri("external")
+        )
+        for (collection in collections) {
+            try {
+                ctx.contentResolver.query(
+                    collection,
+                    arrayOf(android.provider.MediaStore.MediaColumns._ID),
+                    "${android.provider.MediaStore.MediaColumns.DISPLAY_NAME} = ?",
+                    arrayOf(displayName),
+                    null
+                )?.use { cursor ->
+                    if (cursor.moveToFirst()) {
+                        val id = cursor.getLong(0)
+                        val uri = android.content.ContentUris.withAppendedId(collection, id)
+                        ctx.contentResolver.openInputStream(uri)?.use { stream ->
+                            return stream.bufferedReader().readText()
+                        }
+                    }
+                }
+            } catch (_: Exception) {
+            }
+        }
+        return null
+    }
+
     actual fun readTextFromFile(path: String): Result<String> {
+        val direct = runCatching {
+            val file = File(path)
+            if (file.exists() && file.canRead()) file.readText() else null
+        }.getOrNull()
+        if (direct != null) return Result.success(direct)
+        readViaMediaStore(path)?.let { return Result.success(it) }
+
         return runCatching {
             val file = File(path)
-            if (file.exists() && file.canRead()) {
-                return@runCatching file.readText()
-            }
             // Try checking inside external storage Download directory if path is relative
             val downloadDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
             val candidate = File(downloadDir, path)
@@ -71,10 +111,58 @@ actual object PlatformStorage {
                 }
             }
             if (file.exists()) {
-                // If it exists but canRead() is false, try reading anyway
-                return@runCatching file.readText()
+                try {
+                    return@runCatching file.readText()
+                } catch (e: Exception) {
+                    throw IllegalArgumentException(
+                        "Android blocks direct access to '$path' (scoped storage). Use 'Pick JSON file from device' instead."
+                    )
+                }
             }
-            throw IllegalArgumentException("File not found or inaccessible at: $path")
+            throw IllegalArgumentException("File not found at: $path. Use 'Pick JSON file from device' to browse.")
+        }
+    }
+
+    private fun appFileDir(): File? {
+        val ctx = appContext ?: return null
+        val dir = File(ctx.filesDir, "watchit")
+        if (!dir.exists()) dir.mkdirs()
+        return dir
+    }
+
+    actual fun writeAppFile(name: String, content: String): Boolean {
+        val dir = appFileDir() ?: return false
+        return try {
+            val target = File(dir, name)
+            val tmp = File(dir, "$name.tmp")
+            tmp.writeText(content)
+            if (!tmp.renameTo(target)) {
+                target.delete()
+                tmp.renameTo(target)
+            }
+            true
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    actual fun readAppFile(name: String): String? {
+        val dir = appFileDir() ?: return null
+        return try {
+            val f = File(dir, name)
+            if (f.exists()) f.readText() else null
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    actual fun deleteAppFile(name: String): Boolean {
+        val dir = appFileDir() ?: return false
+        return try {
+            val f = File(dir, name)
+            !f.exists() || f.delete()
+        } catch (_: Exception) {
+            false
         }
     }
 
@@ -92,13 +180,25 @@ actual object PlatformStorage {
     }
 }
 
+/** Resolves the human-readable file name of a content:// URI (document pickers expose opaque ids). */
+private fun queryDisplayName(context: Context, uri: android.net.Uri): String? {
+    return try {
+        context.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+            val idx = cursor.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)
+            if (idx >= 0 && cursor.moveToFirst()) cursor.getString(idx) else null
+        }
+    } catch (_: Exception) {
+        null
+    }
+}
+
 @Composable
 actual fun rememberFilePicker(onFileContent: (fileName: String, content: String) -> Unit): () -> Unit {
     val context = LocalContext.current
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) {
             try {
-                val fileName = uri.lastPathSegment?.substringAfterLast('/') ?: "selected.json"
+                val fileName = queryDisplayName(context, uri) ?: uri.lastPathSegment?.substringAfterLast('/') ?: "selected.json"
                 val text = context.contentResolver.openInputStream(uri)?.use { stream ->
                     stream.bufferedReader().readText()
                 }
@@ -110,10 +210,10 @@ actual fun rememberFilePicker(onFileContent: (fileName: String, content: String)
     }
     return {
         try {
-            launcher.launch("*/*")
+            launcher.launch("application/json")
         } catch (_: Exception) {
             try {
-                launcher.launch("application/json")
+                launcher.launch("*/*")
             } catch (_: Exception) {}
         }
     }

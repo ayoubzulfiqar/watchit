@@ -1,6 +1,6 @@
 package com.ayoubzulfiqar.watchit.presentation.screens.home
 
-import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
@@ -11,8 +11,10 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import cafe.adriel.voyager.core.screen.Screen
@@ -23,12 +25,14 @@ import cafe.adriel.voyager.navigator.currentOrThrow
 import com.ayoubzulfiqar.watchit.data.manager.CatalogSyncManager
 import com.ayoubzulfiqar.watchit.data.repository.HistoryRepository
 import com.ayoubzulfiqar.watchit.data.repository.SiteRepository
+import com.ayoubzulfiqar.watchit.data.repository.SiteSortMode
 import com.ayoubzulfiqar.watchit.domain.download.DownloadRepository
 import com.ayoubzulfiqar.watchit.domain.model.SiteCategory
 import com.ayoubzulfiqar.watchit.domain.model.SiteConfig
 import com.ayoubzulfiqar.watchit.presentation.components.AddSiteDialog
 import com.ayoubzulfiqar.watchit.presentation.components.CategoryChipData
 import com.ayoubzulfiqar.watchit.presentation.components.CategoryFilterRow
+import com.ayoubzulfiqar.watchit.presentation.components.ContinueWatchingRail
 import com.ayoubzulfiqar.watchit.presentation.components.JsonImportExportDialog
 import com.ayoubzulfiqar.watchit.presentation.components.SiteCard
 import com.ayoubzulfiqar.watchit.presentation.screens.downloads.DownloadsScreen
@@ -36,9 +40,9 @@ import com.ayoubzulfiqar.watchit.presentation.screens.history.HistoryScreen
 import com.ayoubzulfiqar.watchit.presentation.screens.player.PlayerScreen
 import com.ayoubzulfiqar.watchit.presentation.screens.settings.SettingsScreen
 import com.ayoubzulfiqar.watchit.presentation.theme.CyberIcons
-import com.ayoubzulfiqar.watchit.presentation.theme.ThemeManager
 import com.ayoubzulfiqar.watchit.presentation.theme.WatchItTheme
-import com.ayoubzulfiqar.watchit.resources.Res
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 class HomeScreen : Screen {
 
@@ -49,28 +53,46 @@ class HomeScreen : Screen {
     override fun Content() {
         val navigator = LocalNavigator.currentOrThrow
         val theme = WatchItTheme.colors
+        val scope = rememberCoroutineScope()
+        val snackbarHostState = remember { SnackbarHostState() }
 
         val siteRepository = remember { SiteRepository() }
         val historyRepository = remember { HistoryRepository() }
 
         val sites by siteRepository.sitesFlow.collectAsState()
         val history by historyRepository.historyFlow.collectAsState()
-        val activeDownloads by DownloadRepository.activeCount.collectAsState(0)
+        val activeDownloads by DownloadRepository.activeCount.collectAsState()
+        val isSyncing = CatalogSyncManager.isSyncing
 
         var searchQuery by remember { mutableStateOf("") }
+        var debouncedQuery by remember { mutableStateOf("") }
+        var sortMode by remember { mutableStateOf(SiteSortMode.FAVORITES_FIRST) }
         var selectedCategory by remember { mutableStateOf(SiteCategory.ALL) }
+
+        // Large catalogs: filter on a short debounce instead of on every keystroke.
+        LaunchedEffect(searchQuery, sites.size) {
+            if (searchQuery.isEmpty() || sites.size < 150) {
+                debouncedQuery = searchQuery
+            } else {
+                delay(120)
+                debouncedQuery = searchQuery
+            }
+        }
         var showAddDialog by remember { mutableStateOf(false) }
         var showJsonDialog by remember { mutableStateOf(false) }
+        var siteToEdit by remember { mutableStateOf<SiteConfig?>(null) }
 
         // Dynamically extract categories from catalog sites with exact counts
-        // Memoized with derivedStateOf so O(N) aggregation only computes when sites change
         val categoryChips by remember(sites) {
             derivedStateOf {
                 val chips = mutableListOf<CategoryChipData>()
-                // 1. All Sites chip with total site count
                 chips.add(CategoryChipData(id = SiteCategory.ALL, label = "All Sites", count = sites.size))
 
-                // 2. Single-pass O(N) aggregation: group by unified formatted label
+                val favoriteCount = sites.count { it.isFavorite }
+                if (favoriteCount > 0) {
+                    chips.add(CategoryChipData(id = FAVORITES_FILTER, label = "★ Favorites", count = favoriteCount))
+                }
+
                 val categoryMap = LinkedHashMap<String, Pair<String, Int>>()
                 for (site in sites) {
                     val cat = site.category.trim()
@@ -86,13 +108,8 @@ class HomeScreen : Screen {
                     }
                 }
 
-                // 3. Sort discovered categories by count descending, then by formatted label
                 val discovered = categoryMap.values.map { (displayLabel, count) ->
-                    CategoryChipData(
-                        id = displayLabel,
-                        label = displayLabel,
-                        count = count
-                    )
+                    CategoryChipData(id = displayLabel, label = displayLabel, count = count)
                 }.sortedWith(
                     compareByDescending<CategoryChipData> { it.count }
                         .thenBy { it.label }
@@ -110,35 +127,18 @@ class HomeScreen : Screen {
             }
         }
 
-        // Startup initialization: Auto-sync from remote or load bundled JSON
-        LaunchedEffect(Unit) {
-            // 1. Auto-sync from remote URL if configured and enabled
-            if (CatalogSyncManager.autoSyncOnLaunch && CatalogSyncManager.remoteUrl.isNotBlank()) {
-                try {
-                    CatalogSyncManager.syncFromRemote(CatalogSyncManager.remoteUrl)
-                } catch (_: Exception) {}
-            }
-
-            // 2. Auto-load bundled sites.json if present and not empty
-            try {
-                val bytes = Res.readBytes("files/sites.json")
-                val json = bytes.decodeToString()
-                if (json.isNotBlank() && json.trim() != "[]") {
-                    siteRepository.importJson(json)
-                }
-            } catch (_: Exception) {
-                // Ignore if empty, missing, or failed to read
-            }
-        }
-
-        // Highly optimized memoized filtering
-        val filteredSites by remember(searchQuery, selectedCategory, sites) {
+        val filteredSites by remember(debouncedQuery, selectedCategory, sortMode, sites) {
             derivedStateOf {
-                siteRepository.searchSites(searchQuery, selectedCategory)
+                if (selectedCategory == FAVORITES_FILTER) {
+                    siteRepository.searchSites(debouncedQuery, SiteCategory.ALL, sortMode).filter { it.isFavorite }
+                } else {
+                    siteRepository.searchSites(debouncedQuery, selectedCategory, sortMode)
+                }
             }
         }
 
-        // Hoisted stable callbacks for high-FPS LazyGrid recycling
+        val knownCategories = remember(sites) { siteRepository.getKnownCategories() }
+
         val onOpenSite = remember(navigator) {
             { site: SiteConfig ->
                 if (navigator.lastItem !is PlayerScreen) {
@@ -147,8 +147,19 @@ class HomeScreen : Screen {
             }
         }
         val onToggleFav = remember(siteRepository) {
-            { siteId: String ->
-                siteRepository.toggleFavorite(siteId)
+            { siteId: String -> siteRepository.toggleFavorite(siteId) }
+        }
+        val onDeleteSite: (SiteConfig) -> Unit = { site ->
+            siteRepository.deleteCustomSite(site.id)
+            scope.launch {
+                val result = snackbarHostState.showSnackbar(
+                    message = "Removed ${site.name}",
+                    actionLabel = "UNDO",
+                    duration = SnackbarDuration.Short
+                )
+                if (result == SnackbarResult.ActionPerformed) {
+                    siteRepository.addCustomSite(site)
+                }
             }
         }
 
@@ -171,95 +182,64 @@ class HomeScreen : Screen {
                                 fontWeight = FontWeight.Bold,
                                 letterSpacing = 0.5.sp
                             )
+                            if (isSyncing) {
+                                Spacer(modifier = Modifier.width(10.dp))
+                                CircularProgressIndicator(color = theme.primary, strokeWidth = 2.dp, modifier = Modifier.size(14.dp))
+                            }
                         }
                     },
                     actions = {
-                        // Add Site Dialog Trigger
                         IconButton(onClick = { showAddDialog = true }) {
-                            Icon(
-                                imageVector = CyberIcons.Add,
-                                contentDescription = "Add Site",
-                                tint = theme.primary
-                            )
+                            Icon(CyberIcons.Add, contentDescription = "Add Site", tint = theme.primary)
                         }
 
-                        // Dedicated Watch History Button with Recent Counter Badge
                         BadgedBox(
                             badge = {
                                 if (history.isNotEmpty()) {
-                                    Badge(
-                                        containerColor = theme.primary,
-                                        contentColor = if (theme.isDark) Color.Black else Color.White
-                                    ) {
-                                        Text("${history.size}")
+                                    Badge(containerColor = theme.primary, contentColor = theme.onPrimary) {
+                                        Text(if (history.size > 99) "99+" else "${history.size}")
                                     }
                                 }
                             }
                         ) {
-                            IconButton(
-                                onClick = {
-                                    if (navigator.lastItem !is HistoryScreen) {
-                                        navigator.push(HistoryScreen())
-                                    }
-                                }
-                            ) {
-                                Icon(
-                                    imageVector = CyberIcons.History,
-                                    contentDescription = "Watch History",
-                                    tint = theme.primary
-                                )
+                            IconButton(onClick = {
+                                if (navigator.lastItem !is HistoryScreen) navigator.push(HistoryScreen())
+                            }) {
+                                Icon(CyberIcons.History, contentDescription = "Watch History", tint = theme.primary)
                             }
                         }
 
-                        // Downloads Badge Button
                         BadgedBox(
                             badge = {
                                 if (activeDownloads > 0) {
-                                    Badge(
-                                        containerColor = theme.primary,
-                                        contentColor = if (theme.isDark) Color.Black else Color.White
-                                    ) {
+                                    Badge(containerColor = theme.primary, contentColor = theme.onPrimary) {
                                         Text("$activeDownloads")
                                     }
                                 }
                             }
                         ) {
                             IconButton(onClick = {
-                                if (navigator.lastItem !is DownloadsScreen) {
-                                    navigator.push(DownloadsScreen())
-                                }
+                                if (navigator.lastItem !is DownloadsScreen) navigator.push(DownloadsScreen())
                             }) {
-                                Icon(
-                                    imageVector = CyberIcons.Download,
-                                    contentDescription = "Downloads",
-                                    tint = theme.primary
-                                )
+                                Icon(CyberIcons.Download, contentDescription = "Downloads", tint = theme.primary)
                             }
                         }
 
-                        // Dedicated Settings Button
                         IconButton(
                             onClick = {
-                                if (navigator.lastItem !is SettingsScreen) {
-                                    navigator.push(SettingsScreen())
-                                }
+                                if (navigator.lastItem !is SettingsScreen) navigator.push(SettingsScreen())
                             },
                             modifier = Modifier.padding(end = 4.dp)
                         ) {
-                            Icon(
-                                imageVector = CyberIcons.Settings,
-                                contentDescription = "Settings & Catalog",
-                                tint = theme.primary
-                            )
+                            Icon(CyberIcons.Settings, contentDescription = "Settings & Catalog", tint = theme.primary)
                         }
                     },
-                    colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = theme.background
-                    )
+                    colors = TopAppBarDefaults.topAppBarColors(containerColor = theme.background)
                 )
             },
+            snackbarHost = { SnackbarHost(snackbarHostState) },
             containerColor = theme.background,
-            modifier = Modifier.navigationBarsPadding() // Protects bottom content from system navigation buttons
+            modifier = Modifier.navigationBarsPadding()
         ) { padding ->
             BoxWithConstraints(
                 modifier = Modifier
@@ -267,20 +247,14 @@ class HomeScreen : Screen {
                     .padding(padding)
             ) {
                 val screenWidth = maxWidth
-
-                // Responsive grid columns based on screen width
                 val columnCount = when {
-                    screenWidth < 600.dp -> 2         // Phone portrait
-                    screenWidth < 840.dp -> 3         // Phone landscape / Foldable
-                    screenWidth < 1200.dp -> 4        // Tablet
-                    else -> 6                         // Large screen / Desktop
+                    screenWidth < 600.dp -> 2
+                    screenWidth < 840.dp -> 3
+                    screenWidth < 1200.dp -> 4
+                    else -> 6
                 }
 
-                Box(
-                    modifier = Modifier.fillMaxSize(),
-                    contentAlignment = Alignment.TopCenter
-                ) {
-                    // Unified single-coordinator LazyVerticalGrid for buttery 60 FPS scrolling
+                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
                     LazyVerticalGrid(
                         columns = GridCells.Fixed(columnCount),
                         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
@@ -288,7 +262,7 @@ class HomeScreen : Screen {
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                         modifier = Modifier
                             .fillMaxSize()
-                            .widthIn(max = 1400.dp) // Constrain on ultra-wide screens
+                            .widthIn(max = 1400.dp)
                     ) {
                         // 1. Search Bar Header
                         item(span = { GridItemSpan(maxLineSpan) }, contentType = "search") {
@@ -297,28 +271,18 @@ class HomeScreen : Screen {
                                 onValueChange = { searchQuery = it },
                                 placeholder = {
                                     Text(
-                                        "Search 100+ streaming sites...",
+                                        text = if (sites.isEmpty()) "Search your catalog..." else "Search ${sites.size} site${if (sites.size == 1) "" else "s"}...",
                                         color = theme.textMuted,
                                         fontSize = 13.sp
                                     )
                                 },
                                 leadingIcon = {
-                                    Icon(
-                                        imageVector = CyberIcons.Search,
-                                        contentDescription = "Search",
-                                        tint = theme.primary,
-                                        modifier = Modifier.size(18.dp)
-                                    )
+                                    Icon(CyberIcons.Search, contentDescription = "Search", tint = theme.primary, modifier = Modifier.size(18.dp))
                                 },
                                 trailingIcon = {
                                     if (searchQuery.isNotEmpty()) {
                                         IconButton(onClick = { searchQuery = "" }) {
-                                            Icon(
-                                                imageVector = CyberIcons.Clear,
-                                                contentDescription = "Clear",
-                                                tint = theme.textMuted,
-                                                modifier = Modifier.size(18.dp)
-                                            )
+                                            Icon(CyberIcons.Clear, contentDescription = "Clear", tint = theme.textMuted, modifier = Modifier.size(18.dp))
                                         }
                                     }
                                 },
@@ -329,7 +293,8 @@ class HomeScreen : Screen {
                                     focusedContainerColor = theme.surface,
                                     unfocusedContainerColor = theme.surface,
                                     focusedTextColor = theme.textPrimary,
-                                    unfocusedTextColor = theme.textPrimary
+                                    unfocusedTextColor = theme.textPrimary,
+                                    cursorColor = theme.primary
                                 ),
                                 shape = RoundedCornerShape(12.dp),
                                 modifier = Modifier
@@ -338,13 +303,29 @@ class HomeScreen : Screen {
                             )
                         }
 
+                        // 2. Continue watching rail (only on the unfiltered home view)
+                        if (history.isNotEmpty() && searchQuery.isBlank() && selectedCategory == SiteCategory.ALL) {
+                            item(span = { GridItemSpan(maxLineSpan) }, contentType = "continue") {
+                                ContinueWatchingRail(
+                                    history = history.take(12),
+                                    onResume = { item ->
+                                        if (navigator.lastItem !is PlayerScreen) {
+                                            navigator.push(PlayerScreen(siteId = item.siteId, initialUrl = item.videoUrl))
+                                        }
+                                    },
+                                    horizontalPadding = 0.dp
+                                )
+                            }
+                        }
+
                         // 3. Category Filter Chips Header
-                        if (categoryChips.size > 1 || sites.isNotEmpty()) {
+                        if (sites.isNotEmpty()) {
                             item(span = { GridItemSpan(maxLineSpan) }, contentType = "categories") {
                                 CategoryFilterRow(
                                     categories = categoryChips,
                                     selectedCategoryId = selectedCategory,
-                                    onSelect = { selectedCategory = it }
+                                    onSelect = { selectedCategory = it },
+                                    horizontalPadding = 0.dp
                                 )
                             }
                         }
@@ -359,34 +340,58 @@ class HomeScreen : Screen {
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
-                                    text = "CATALOG (${filteredSites.size} SITES)",
+                                    text = if (filteredSites.size == sites.size) {
+                                        "CATALOG (${sites.size} SITE${if (sites.size == 1) "" else "S"})"
+                                    } else {
+                                        "CATALOG (${filteredSites.size} OF ${sites.size})"
+                                    },
                                     color = theme.textSecondary,
                                     fontSize = 11.5.sp,
                                     fontWeight = FontWeight.Bold,
                                     letterSpacing = 1.sp
                                 )
+                                if (sites.isNotEmpty()) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .clickable {
+                                                val modes = SiteSortMode.entries
+                                                sortMode = modes[(modes.indexOf(sortMode) + 1) % modes.size]
+                                            }
+                                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = CyberIcons.Sort,
+                                            contentDescription = "Change sort order",
+                                            tint = theme.primary,
+                                            modifier = Modifier.size(14.dp)
+                                        )
+                                        Text(
+                                            text = sortMode.label,
+                                            color = theme.primary,
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                    }
+                                }
                             }
                         }
 
                         // 5. Empty State or Sites Grid Items
                         if (filteredSites.isEmpty()) {
                             item(span = { GridItemSpan(maxLineSpan) }, contentType = "empty") {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(48.dp),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(
-                                        text = if (searchQuery.isNotEmpty()) {
-                                            "No websites found matching \"$searchQuery\""
-                                        } else {
-                                            "No websites added yet. Tap '+' to add a site or open Settings to sync your JSON catalog!"
-                                        },
-                                        color = theme.textMuted,
-                                        fontSize = 14.sp
-                                    )
-                                }
+                                EmptyCatalogState(
+                                    hasQuery = searchQuery.isNotEmpty(),
+                                    query = searchQuery,
+                                    catalogEmpty = sites.isEmpty(),
+                                    onAddSite = { showAddDialog = true },
+                                    onImportJson = { showJsonDialog = true },
+                                    onOpenSettings = {
+                                        if (navigator.lastItem !is SettingsScreen) navigator.push(SettingsScreen())
+                                    }
+                                )
                             }
                         } else {
                             items(
@@ -398,7 +403,8 @@ class HomeScreen : Screen {
                                     site = site,
                                     onOpen = { onOpenSite(site) },
                                     onToggleFavorite = { onToggleFav(site.id) },
-                                    onDelete = { siteRepository.deleteCustomSite(site.id) }
+                                    onDelete = { onDeleteSite(site) },
+                                    onEdit = { siteToEdit = site }
                                 )
                             }
                         }
@@ -406,26 +412,106 @@ class HomeScreen : Screen {
                 }
             }
 
-            // Custom Site Dialog
             if (showAddDialog) {
                 AddSiteDialog(
                     onDismiss = { showAddDialog = false },
-                    onAdd = { newSite ->
-                        siteRepository.addCustomSite(newSite)
-                    },
-                    onOpenJsonDialog = {
-                        showJsonDialog = true
-                    }
+                    onAdd = { newSite -> siteRepository.addCustomSite(newSite) },
+                    categorySuggestions = knownCategories,
+                    onOpenJsonDialog = { showJsonDialog = true }
                 )
             }
 
-            // JSON Import / Export Dialog
+            siteToEdit?.let { editing ->
+                AddSiteDialog(
+                    onDismiss = { siteToEdit = null },
+                    onAdd = { updated -> siteRepository.updateCustomSite(editing.id, updated) },
+                    existing = editing,
+                    categorySuggestions = knownCategories
+                )
+            }
+
             if (showJsonDialog) {
                 JsonImportExportDialog(
                     onDismiss = { showJsonDialog = false },
                     onImport = { siteRepository.importJson(it) },
                     currentJsonProvider = { siteRepository.exportJson() }
                 )
+            }
+        }
+    }
+
+    companion object {
+        const val FAVORITES_FILTER = "__favorites__"
+    }
+}
+
+@Composable
+private fun EmptyCatalogState(
+    hasQuery: Boolean,
+    query: String,
+    catalogEmpty: Boolean,
+    onAddSite: () -> Unit,
+    onImportJson: () -> Unit,
+    onOpenSettings: () -> Unit
+) {
+    val theme = WatchItTheme.colors
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 40.dp, horizontal = 16.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Icon(
+            imageVector = if (hasQuery) CyberIcons.Search else CyberIcons.Globe,
+            contentDescription = null,
+            tint = theme.textMuted,
+            modifier = Modifier.size(44.dp)
+        )
+        Text(
+            text = when {
+                hasQuery -> "No websites match \"$query\""
+                catalogEmpty -> "Your catalog is empty"
+                else -> "Nothing in this category yet"
+            },
+            color = theme.textPrimary,
+            fontSize = 16.sp,
+            fontWeight = FontWeight.Bold,
+            textAlign = TextAlign.Center
+        )
+        Text(
+            text = when {
+                hasQuery -> "Try a different name, domain or category."
+                else -> "Add a website, paste a JSON catalog, or sync one from a remote URL in Settings."
+            },
+            color = theme.textMuted,
+            fontSize = 13.sp,
+            textAlign = TextAlign.Center
+        )
+        if (!hasQuery) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(
+                    onClick = onAddSite,
+                    colors = ButtonDefaults.buttonColors(containerColor = theme.primary, contentColor = theme.onPrimary),
+                    shape = RoundedCornerShape(10.dp)
+                ) {
+                    Icon(CyberIcons.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Add site", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                }
+                OutlinedButton(
+                    onClick = onImportJson,
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = theme.primary),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, theme.primary),
+                    shape = RoundedCornerShape(10.dp)
+                ) {
+                    Icon(CyberIcons.Code, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Import JSON", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                }
+            }
+            TextButton(onClick = onOpenSettings) {
+                Text("Sync from a remote catalog", color = theme.secondary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
             }
         }
     }

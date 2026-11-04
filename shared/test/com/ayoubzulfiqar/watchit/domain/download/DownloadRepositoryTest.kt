@@ -125,4 +125,112 @@ class DownloadRepositoryTest {
             assertEquals(DownloadStatus.DOWNLOADING, updated.status)
         }
     }
+
+    private class RecordingListener : DownloadRepository.DownloadEngineListener {
+        val events = mutableListOf<String>()
+        override fun onTaskEnqueued(task: DownloadTask) { events += "enqueued:${task.id}" }
+        override fun onTaskPaused(taskId: String) { events += "paused:$taskId" }
+        override fun onTaskResumed(task: DownloadTask) { events += "resumed:${task.id}:${task.status}" }
+        override fun onTaskCancelled(taskId: String) { events += "cancelled:$taskId" }
+        override fun onTaskDeleted(task: DownloadTask, deleteFile: Boolean) { events += "deleted:${task.id}:$deleteFile" }
+    }
+
+    @Test
+    fun testClearAllCancelsRunningTransfers() {
+        val repo = DownloadRepository
+        repo.setEngineListener(null)
+        repo.clearAll()
+        val listener = RecordingListener()
+        repo.setEngineListener(listener)
+        try {
+            val a = repo.enqueue("https://example.com/a.mp4", "a.mp4")
+            val b = repo.enqueue("https://example.com/b.mp4", "b.mp4")
+            repo.updateStatus(b.id, DownloadStatus.COMPLETED, localPath = "/tmp/b.mp4")
+            listener.events.clear()
+            repo.clearAll()
+            assertEquals(listOf("cancelled:${a.id}"), listener.events)
+            assertTrue(repo.tasks.value.isEmpty())
+        } finally {
+            repo.setEngineListener(null)
+        }
+    }
+
+    @Test
+    fun testDeleteNotifiesEngineWithFileFlag() {
+        val repo = DownloadRepository
+        repo.setEngineListener(null)
+        repo.clearAll()
+        val listener = RecordingListener()
+        repo.setEngineListener(listener)
+        try {
+            val t = repo.enqueue("https://example.com/c.mp4", "c.mp4")
+            repo.updateStatus(t.id, DownloadStatus.COMPLETED, localPath = "/tmp/c.mp4")
+            repo.delete(t.id, deleteFile = false)
+            assertTrue(listener.events.contains("deleted:${t.id}:false"))
+            assertNull(repo.getTask(t.id))
+        } finally {
+            repo.setEngineListener(null)
+        }
+    }
+
+    @Test
+    fun testRetryFromCancelledAndFailedRequeuesWithFreshState() {
+        val repo = DownloadRepository
+        repo.setEngineListener(null)
+        repo.clearAll()
+        val listener = RecordingListener()
+        repo.setEngineListener(listener)
+        try {
+            val t = repo.enqueue("https://example.com/d.mp4", "d.mp4")
+            repo.cancel(t.id)
+            assertEquals(DownloadStatus.CANCELLED, repo.getTask(t.id)?.status)
+            repo.retry(t.id)
+            assertEquals(DownloadStatus.QUEUED, repo.getTask(t.id)?.status)
+            assertTrue(listener.events.contains("resumed:${t.id}:QUEUED"))
+
+            repo.updateStatus(t.id, DownloadStatus.FAILED, error = "boom")
+            repo.retry(t.id)
+            assertEquals(DownloadStatus.QUEUED, repo.getTask(t.id)?.status)
+            assertNull(repo.getTask(t.id)?.errorReason)
+        } finally {
+            repo.setEngineListener(null)
+        }
+    }
+
+    @Test
+    fun testDuplicateDetectionAndWifiWaitResume() {
+        val repo = DownloadRepository
+        repo.setEngineListener(null)
+        repo.clearAll()
+        val t = repo.enqueue("https://example.com/e.mp4", "e.mp4")
+        assertTrue(repo.hasActiveTaskForUrl("https://example.com/e.mp4"))
+        repo.updateStatus(t.id, DownloadStatus.PAUSED, error = DownloadRepository.WIFI_WAIT_REASON)
+        repo.resumeWaitingForNetwork()
+        assertEquals(DownloadStatus.QUEUED, repo.getTask(t.id)?.status)
+        repo.updateStatus(t.id, DownloadStatus.COMPLETED)
+        assertTrue(!repo.hasActiveTaskForUrl("https://example.com/e.mp4"))
+    }
+
+    @Test
+    fun testHlsAndDashDetectionOnTask() {
+        val hls = DownloadTask(id = "1", url = "https://cdn/x/master.m3u8?token=1", fileName = "x.ts")
+        val dash = DownloadTask(id = "2", url = "https://cdn/x/manifest.mpd", fileName = "x.mp4")
+        val mp4 = DownloadTask(id = "3", url = "https://cdn/x/video.mp4", fileName = "x.mp4", mimeType = "video/mp4")
+        assertTrue(hls.isHlsStream)
+        assertTrue(dash.isDashStream)
+        assertTrue(!mp4.isHlsStream && !mp4.isDashStream)
+        assertEquals(-1L, mp4.etaSeconds)
+        assertEquals(10L, mp4.copy(fileSizeBytes = 2000, downloadedBytes = 1000, speedBytesPerSec = 100).etaSeconds)
+    }
+
+    @Test
+    fun testStreamFormatAndExtension() {
+        assertEquals("OGG", MediaStreamInfo(url = "https://x.com/v/mov_bbb.ogg", title = "t", mimeType = "video/ogg").formatLabel)
+        assertEquals("ogv", MediaStreamInfo(url = "https://x.com/v/mov_bbb.ogg", title = "t", mimeType = "video/ogg").suggestedExtension)
+        assertEquals("mp4", MediaStreamInfo(url = "https://x.com/v/clip.mp4?x=1", title = "t").suggestedExtension)
+        assertEquals("ts", MediaStreamInfo(url = "https://x.com/v/master.m3u8", title = "t", mimeType = "application/x-mpegURL").suggestedExtension)
+        assertEquals("HLS", MediaStreamInfo(url = "https://x.com/v/master.m3u8", title = "t").formatLabel)
+        assertEquals("webm", MediaStreamInfo(url = "https://x.com/stream?id=9", title = "t", mimeType = "video/webm").suggestedExtension)
+        assertEquals("x.com", MediaStreamInfo(url = "https://x.com/v/clip.mp4", title = "t").host)
+    }
 }

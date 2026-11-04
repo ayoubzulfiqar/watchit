@@ -11,3 +11,5 @@ settings:
   android:
     namespace: com.ayoubzulfiqar.watchit
     applicationId: com.ayoubzulfiqar.watchit
+    versionCode: 25
+    versionName: "2.5.0"

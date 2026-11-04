@@ -15,6 +15,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ayoubzulfiqar.watchit.presentation.theme.WatchItTheme
@@ -31,13 +32,14 @@ fun CategoryFilterRow(
     categories: List<CategoryChipData>,
     selectedCategoryId: String,
     onSelect: (String) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    horizontalPadding: Dp = 16.dp
 ) {
     if (categories.isEmpty()) return
 
     LazyRow(
         modifier = modifier.fillMaxWidth(),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
+        contentPadding = PaddingValues(horizontal = horizontalPadding, vertical = 6.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         items(
@@ -76,23 +78,11 @@ private fun CategoryChipItem(
         Modifier.border(1.dp, theme.border, RoundedCornerShape(12.dp))
     }
 
-    val textColor = if (isSelected) {
-        if (theme.isDark) Color.Black else Color.White
-    } else {
-        theme.textSecondary
-    }
+    val textColor = if (isSelected) theme.onPrimary else theme.textSecondary
 
-    val countBadgeBg = if (isSelected) {
-        if (theme.isDark) Color.Black.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.28f)
-    } else {
-        theme.surfaceHigh
-    }
+    val countBadgeBg = if (isSelected) theme.onPrimary.copy(alpha = 0.22f) else theme.surfaceHigh
 
-    val countTextColor = if (isSelected) {
-        if (theme.isDark) Color.Black else Color.White
-    } else {
-        theme.primary
-    }
+    val countTextColor = if (isSelected) theme.onPrimary else theme.primary
 
     Row(
         modifier = modifier

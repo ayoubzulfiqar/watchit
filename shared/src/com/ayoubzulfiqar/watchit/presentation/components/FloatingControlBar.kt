@@ -12,11 +12,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ayoubzulfiqar.watchit.presentation.theme.CyberIcons
 import com.ayoubzulfiqar.watchit.presentation.theme.WatchItTheme
+import com.ayoubzulfiqar.watchit.presentation.util.Formatters
 
 @Composable
 fun FloatingControlBar(
@@ -26,7 +29,9 @@ fun FloatingControlBar(
     isImmersiveMode: Boolean = false,
     blockedCount: Int,
     activeDownloadCount: Int = 0,
-    hasDetectedStream: Boolean = false,
+    showStreamButton: Boolean = false,
+    streamCount: Int = 0,
+    currentUrl: String = "",
     onBack: () -> Unit,
     onForward: () -> Unit,
     onReload: () -> Unit,
@@ -35,52 +40,42 @@ fun FloatingControlBar(
     onShowShieldStats: () -> Unit,
     onShowDownloads: () -> Unit = {},
     onDownloadStream: () -> Unit = {},
+    onCopyLink: () -> Unit = {},
+    onShareLink: () -> Unit = {},
+    onOpenInBrowser: () -> Unit = {},
+    onBookmarkPage: () -> Unit = {},
+    onRescanStreams: () -> Unit = {},
     onClose: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     var isCollapsed by remember { mutableStateOf(false) }
+    var showMenu by remember { mutableStateOf(false) }
     val theme = WatchItTheme.colors
 
-    val barBackground = Color.Black.copy(alpha = 0.35f)
+    val barBackground = Color.Black.copy(alpha = 0.38f)
     val barBorder = Color.White.copy(alpha = 0.18f)
 
     Box(
         modifier = modifier
-            .widthIn(max = 480.dp) // Responsive: prevents over-stretching on tablets and desktops
+            .widthIn(max = 520.dp) // Responsive: prevents over-stretching on tablets and desktops
             .clip(RoundedCornerShape(24.dp))
             .background(barBackground)
             .border(1.dp, barBorder, RoundedCornerShape(24.dp))
             .padding(horizontal = 8.dp, vertical = 4.dp)
     ) {
         if (isCollapsed) {
-            // Minimal collapsed pill: Back, [DL if stream detected], Expand, and Close
+            // Minimal collapsed pill: Back, [Stream], Expand, and Close
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                IconButton(
-                    onClick = onBack,
-                    modifier = Modifier.size(36.dp)
-                ) {
-                    Icon(
-                        imageVector = CyberIcons.ArrowBack,
-                        contentDescription = "Back",
-                        tint = theme.primary,
-                        modifier = Modifier.size(18.dp)
-                    )
+                IconButton(onClick = onBack, modifier = Modifier.size(36.dp)) {
+                    Icon(CyberIcons.ArrowBack, contentDescription = "Back", tint = theme.primary, modifier = Modifier.size(18.dp))
                 }
 
-                if (hasDetectedStream) {
-                    IconButton(
-                        onClick = onDownloadStream,
-                        modifier = Modifier.size(36.dp)
-                    ) {
-                        Icon(
-                            imageVector = CyberIcons.Download,
-                            contentDescription = "Download Video",
-                            tint = theme.accentGreen,
-                            modifier = Modifier.size(18.dp)
-                        )
+                if (showStreamButton) {
+                    IconButton(onClick = onDownloadStream, modifier = Modifier.size(36.dp)) {
+                        Icon(CyberIcons.Download, contentDescription = "Streams", tint = theme.accentGreen, modifier = Modifier.size(18.dp))
                     }
                 }
 
@@ -91,37 +86,20 @@ fun FloatingControlBar(
                         .clickable { isCollapsed = false }
                         .padding(horizontal = 8.dp, vertical = 4.dp)
                 ) {
-                    Text(
-                        text = "•••",
-                        color = theme.primary,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Black
-                    )
+                    Text(text = "•••", color = theme.primary, fontSize = 11.sp, fontWeight = FontWeight.Black)
                 }
 
-                IconButton(
-                    onClick = onClose,
-                    modifier = Modifier.size(36.dp)
-                ) {
-                    Icon(
-                        imageVector = CyberIcons.Close,
-                        contentDescription = "Close",
-                        tint = theme.accentPink,
-                        modifier = Modifier.size(18.dp)
-                    )
+                IconButton(onClick = onClose, modifier = Modifier.size(36.dp)) {
+                    Icon(CyberIcons.Close, contentDescription = "Close", tint = theme.accentPink, modifier = Modifier.size(18.dp))
                 }
             }
         } else {
-            // Full expanded control bar
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                horizontalArrangement = Arrangement.spacedBy(2.dp)
             ) {
                 // Back button (Always responsive: navigates web history or pops to home)
-                IconButton(
-                    onClick = onBack,
-                    modifier = Modifier.size(36.dp)
-                ) {
+                IconButton(onClick = onBack, modifier = Modifier.size(36.dp)) {
                     Icon(
                         imageVector = CyberIcons.ArrowBack,
                         contentDescription = "Back",
@@ -130,12 +108,7 @@ fun FloatingControlBar(
                     )
                 }
 
-                // Forward
-                IconButton(
-                    onClick = onForward,
-                    enabled = canGoForward,
-                    modifier = Modifier.size(36.dp)
-                ) {
+                IconButton(onClick = onForward, enabled = canGoForward, modifier = Modifier.size(36.dp)) {
                     Icon(
                         imageVector = CyberIcons.ArrowForward,
                         contentDescription = "Forward",
@@ -144,17 +117,8 @@ fun FloatingControlBar(
                     )
                 }
 
-                // Reload
-                IconButton(
-                    onClick = onReload,
-                    modifier = Modifier.size(36.dp)
-                ) {
-                    Icon(
-                        imageVector = CyberIcons.Refresh,
-                        contentDescription = "Reload",
-                        tint = Color.White,
-                        modifier = Modifier.size(18.dp)
-                    )
+                IconButton(onClick = onReload, modifier = Modifier.size(36.dp)) {
+                    Icon(CyberIcons.Refresh, contentDescription = "Reload", tint = Color.White, modifier = Modifier.size(18.dp))
                 }
 
                 // Desktop / Mobile UA Switcher Pill
@@ -176,10 +140,7 @@ fun FloatingControlBar(
                 }
 
                 // Immersive / Fullscreen Toggle (Hides status & navigation bars)
-                IconButton(
-                    onClick = onToggleImmersive,
-                    modifier = Modifier.size(36.dp)
-                ) {
+                IconButton(onClick = onToggleImmersive, modifier = Modifier.size(36.dp)) {
                     Icon(
                         imageVector = if (isImmersiveMode) CyberIcons.FullscreenExit else CyberIcons.Fullscreen,
                         contentDescription = if (isImmersiveMode) "Exit Immersive" else "Immersive Mode",
@@ -189,121 +150,112 @@ fun FloatingControlBar(
                 }
 
                 // Shield Stats Pill
-                Box(
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .background(theme.accentGreen.copy(alpha = 0.2f))
-                        .border(1.dp, theme.accentGreen.copy(alpha = 0.4f), CircleShape)
-                        .clickable(onClick = onShowShieldStats)
-                        .padding(horizontal = 8.dp, vertical = 4.dp)
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Icon(
-                            imageVector = CyberIcons.Shield,
-                            contentDescription = "Shield",
-                            tint = theme.accentGreen,
-                            modifier = Modifier.size(12.dp)
-                        )
-                        Text(
-                            text = "$blockedCount",
-                            color = theme.accentGreen,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                }
+                CounterPill(
+                    icon = CyberIcons.Shield,
+                    text = "$blockedCount",
+                    accent = theme.accentGreen,
+                    strong = false,
+                    contentDescription = "Shield",
+                    onClick = onShowShieldStats
+                )
 
-                // Stream Download Pill (Clean, in-bar video stream download trigger)
-                if (hasDetectedStream) {
-                    Box(
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .background(theme.accentGreen.copy(alpha = 0.28f))
-                            .border(1.dp, theme.accentGreen.copy(alpha = 0.8f), CircleShape)
-                            .clickable(onClick = onDownloadStream)
-                            .padding(horizontal = 8.dp, vertical = 4.dp)
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Icon(
-                                imageVector = CyberIcons.Download,
-                                contentDescription = "Download Video",
-                                tint = theme.accentGreen,
-                                modifier = Modifier.size(12.dp)
-                            )
-                            Text(
-                                text = "DL",
-                                color = theme.accentGreen,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                    }
-                }
-
-                // Active Downloads Pill (shows active download count in player without leaving page)
-                if (activeDownloadCount > 0) {
-                    Box(
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .background(theme.primary.copy(alpha = 0.25f))
-                            .border(1.dp, theme.primary.copy(alpha = 0.6f), CircleShape)
-                            .clickable(onClick = onShowDownloads)
-                            .padding(horizontal = 8.dp, vertical = 4.dp)
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Icon(
-                                imageVector = CyberIcons.Download,
-                                contentDescription = "Active Downloads",
-                                tint = theme.primary,
-                                modifier = Modifier.size(12.dp)
-                            )
-                            Text(
-                                text = "$activeDownloadCount",
-                                color = theme.primary,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                    }
-                }
-
-                // Collapse pill button
-                IconButton(
-                    onClick = { isCollapsed = true },
-                    modifier = Modifier.size(28.dp)
-                ) {
-                    Text(
-                        text = "▾",
-                        color = Color.White.copy(alpha = 0.7f),
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Bold
+                // Stream capture pill
+                if (showStreamButton) {
+                    CounterPill(
+                        icon = CyberIcons.Download,
+                        text = if (streamCount > 0) "$streamCount" else "DL",
+                        accent = theme.accentGreen,
+                        strong = streamCount > 0,
+                        contentDescription = "Captured streams",
+                        onClick = onDownloadStream
                     )
                 }
 
-                Spacer(modifier = Modifier.width(2.dp))
+                // Active Downloads Pill
+                if (activeDownloadCount > 0) {
+                    CounterPill(
+                        icon = CyberIcons.Download,
+                        text = "$activeDownloadCount",
+                        accent = theme.primary,
+                        strong = false,
+                        contentDescription = "Active Downloads",
+                        onClick = onShowDownloads
+                    )
+                }
+
+                // More menu
+                Box {
+                    IconButton(onClick = { showMenu = true }, modifier = Modifier.size(32.dp)) {
+                        Icon(CyberIcons.MoreVert, contentDescription = "More", tint = Color.White, modifier = Modifier.size(18.dp))
+                    }
+                    DropdownMenu(
+                        expanded = showMenu,
+                        onDismissRequest = { showMenu = false },
+                        modifier = Modifier.background(theme.surface)
+                    ) {
+                        if (currentUrl.isNotBlank()) {
+                            Text(
+                                text = Formatters.shortUrl(currentUrl, 48),
+                                color = theme.textMuted,
+                                fontSize = 10.5.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier
+                                    .widthIn(max = 260.dp)
+                                    .padding(horizontal = 14.dp, vertical = 6.dp)
+                            )
+                            HorizontalDivider(color = theme.borderSubtle)
+                        }
+                        MenuEntry("Copy link", CyberIcons.ContentCopy) { showMenu = false; onCopyLink() }
+                        MenuEntry("Share link", CyberIcons.Share) { showMenu = false; onShareLink() }
+                        MenuEntry("Open in browser", CyberIcons.OpenInNew) { showMenu = false; onOpenInBrowser() }
+                        MenuEntry("Save page as site", CyberIcons.BookmarkAdd) { showMenu = false; onBookmarkPage() }
+                        MenuEntry("Scan for streams", CyberIcons.Search) { showMenu = false; onRescanStreams() }
+                        MenuEntry("Downloads", CyberIcons.Download) { showMenu = false; onShowDownloads() }
+                        HorizontalDivider(color = theme.borderSubtle)
+                        MenuEntry("Collapse bar", CyberIcons.FullscreenExit) { showMenu = false; isCollapsed = true }
+                    }
+                }
 
                 // Close / Exit
-                IconButton(
-                    onClick = onClose,
-                    modifier = Modifier.size(36.dp)
-                ) {
-                    Icon(
-                        imageVector = CyberIcons.Close,
-                        contentDescription = "Close",
-                        tint = theme.accentPink,
-                        modifier = Modifier.size(18.dp)
-                    )
+                IconButton(onClick = onClose, modifier = Modifier.size(36.dp)) {
+                    Icon(CyberIcons.Close, contentDescription = "Close", tint = theme.accentPink, modifier = Modifier.size(18.dp))
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun MenuEntry(label: String, icon: ImageVector, onClick: () -> Unit) {
+    val theme = WatchItTheme.colors
+    DropdownMenuItem(
+        text = { Text(label, color = theme.textPrimary, fontSize = 13.sp) },
+        leadingIcon = { Icon(icon, contentDescription = null, tint = theme.primary, modifier = Modifier.size(18.dp)) },
+        onClick = onClick
+    )
+}
+
+@Composable
+private fun CounterPill(
+    icon: ImageVector,
+    text: String,
+    accent: Color,
+    strong: Boolean,
+    contentDescription: String,
+    onClick: () -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .clip(CircleShape)
+            .background(accent.copy(alpha = if (strong) 0.32f else 0.2f))
+            .border(1.dp, accent.copy(alpha = if (strong) 0.9f else 0.4f), CircleShape)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 8.dp, vertical = 4.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Icon(imageVector = icon, contentDescription = contentDescription, tint = accent, modifier = Modifier.size(12.dp))
+            Text(text = text, color = accent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
         }
     }
 }

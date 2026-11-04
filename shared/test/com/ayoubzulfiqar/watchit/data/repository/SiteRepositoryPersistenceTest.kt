@@ -116,4 +116,29 @@ class SiteRepositoryPersistenceTest {
         assertEquals(300, reloadedList.size)
         assertEquals("Video 350", reloadedList.first().videoTitle)
     }
+
+    @Test
+    fun testLargeCatalogImportIsFast() {
+        val total = 1500
+        val sb = StringBuilder("[")
+        for (i in 1..total) {
+            if (i > 1) sb.append(',')
+            sb.append("""{"name":"Site $i","url":"https://site$i.example.org","category":"Cat ${i % 40}"}""")
+        }
+        sb.append("]")
+        val json = sb.toString()
+
+        val start = kotlin.time.TimeSource.Monotonic.markNow()
+        assertEquals(total, repository.importJson(json).getOrNull())
+        // Re-import must replace, not duplicate
+        assertEquals(total, repository.importJson(json).getOrNull())
+        val elapsedMs = start.elapsedNow().inWholeMilliseconds
+        assertEquals(total, repository.getAllSites().size)
+        assertTrue(elapsedMs < 5_000, "two imports of $total sites took ${elapsedMs}ms")
+
+        assertEquals(40, repository.getKnownCategories().size)
+        assertEquals(total, repository.searchSites("", sortMode = SiteSortMode.CATALOG_ORDER).size)
+        assertEquals("Site 1", repository.searchSites("", sortMode = SiteSortMode.CATALOG_ORDER).first().name)
+        assertEquals(1, repository.searchSites("site1500").size)
+    }
 }

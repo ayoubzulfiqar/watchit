@@ -85,6 +85,11 @@ object DomainMatcher {
         ".mp3", ".m4a", ".aac", ".opus", ".flac", ".wav"
     )
 
+    /** Media container / manifest extensions the sniffer reports as playable streams. */
+    val mediaStreamExtensions: Set<String> = setOf(
+        ".mp4", ".m4v", ".webm", ".mkv", ".mov", ".m3u8", ".mpd", ".flv", ".3gp"
+    )
+
     fun isDownloadableUrl(url: String): Boolean {
         if (url.isBlank()) return false
         val cleanUrl = url.trim().lowercase()
@@ -119,6 +124,22 @@ object DomainMatcher {
         return false
     }
 
+    /** Returns the media mime type for a URL, or null when the URL is not a recognised media stream. */
+    fun mediaMimeTypeForUrl(url: String): String? {
+        val path = url.trim().lowercase().substringBefore('#').substringBefore('?')
+        return when {
+            path.endsWith(".m3u8") -> "application/x-mpegURL"
+            path.endsWith(".mpd") -> "application/dash+xml"
+            path.endsWith(".webm") -> "video/webm"
+            path.endsWith(".mkv") -> "video/x-matroska"
+            path.endsWith(".mov") -> "video/quicktime"
+            path.endsWith(".flv") -> "video/x-flv"
+            path.endsWith(".3gp") -> "video/3gpp"
+            path.endsWith(".mp4") || path.endsWith(".m4v") -> "video/mp4"
+            else -> null
+        }
+    }
+
     fun extractFileNameFromUrl(url: String): String? {
         val cleanUrl = url.split("#")[0]
         val queryIdx = cleanUrl.indexOf('?')
@@ -145,29 +166,67 @@ object DomainMatcher {
         return null
     }
 
-    private fun decodePercentEncoding(str: String): String {
-        return str.replace("+", " ").replace("%20", " ")
+    /**
+     * Full RFC 3986 percent-decoding (UTF-8) with `+` treated as a space, as used in query strings.
+     * Invalid escape sequences are kept verbatim instead of throwing.
+     */
+    fun decodePercentEncoding(str: String): String {
+        if (!str.contains('%') && !str.contains('+')) return str
+        val bytes = ArrayList<Byte>(str.length)
+        var i = 0
+        while (i < str.length) {
+            val c = str[i]
+            when {
+                c == '+' -> {
+                    bytes.add(' '.code.toByte())
+                    i++
+                }
+                c == '%' && i + 2 < str.length -> {
+                    val hex = str.substring(i + 1, i + 3)
+                    val value = hex.toIntOrNull(16)
+                    if (value != null) {
+                        bytes.add(value.toByte())
+                        i += 3
+                    } else {
+                        bytes.add(c.code.toByte())
+                        i++
+                    }
+                }
+                else -> {
+                    val encoded = c.toString().encodeToByteArray()
+                    for (b in encoded) bytes.add(b)
+                    i++
+                }
+            }
+        }
+        return bytes.toByteArray().decodeToString()
     }
 
     fun normalizeDomain(host: String): String {
         return host.trim().lowercase().removePrefix("www.")
     }
 
-    fun isHostAllowed(host: String, site: SiteConfig): Boolean {
+    /** True for the site's own domain and the CDNs it explicitly declares (never subject to block lists). */
+    fun isSiteOrDeclaredCdn(host: String, site: SiteConfig): Boolean {
         if (host.isBlank()) return false
         val cleanHost = normalizeDomain(host)
         val cleanDomain = normalizeDomain(site.domain)
-
         if (cleanDomain.isNotBlank() && (cleanHost == cleanDomain || cleanHost.endsWith(".$cleanDomain"))) {
             return true
         }
-
         for (safe in site.safeCdnDomains) {
             val cleanSafe = normalizeDomain(safe)
             if (cleanSafe.isNotBlank() && (cleanHost == cleanSafe || cleanHost.endsWith(".$cleanSafe"))) {
                 return true
             }
         }
+        return false
+    }
+
+    fun isHostAllowed(host: String, site: SiteConfig): Boolean {
+        if (host.isBlank()) return false
+        val cleanHost = normalizeDomain(host)
+        if (isSiteOrDeclaredCdn(cleanHost, site)) return true
 
         for (safe in globalSafeCdnDomains) {
             val cleanSafe = normalizeDomain(safe)

@@ -16,6 +16,37 @@ class DomainMatcherTest {
         assertEquals("tiktok.com", SiteConfig.extractDomain("https://www.tiktok.com/@user"))
         assertEquals("animex.one", SiteConfig.extractDomain("https://animex.one/home"))
         assertEquals("crunchyroll.com", SiteConfig.extractDomain("http://crunchyroll.com/"))
+        // Multi-label public suffixes, ports, credentials, fragments and IPs
+        assertEquals("bbc.co.uk", SiteConfig.extractDomain("https://www.bbc.co.uk/iplayer"))
+        assertEquals("abc.net.au", SiteConfig.extractDomain("https://iview.abc.net.au/"))
+        assertEquals("example.com", SiteConfig.extractDomain("https://user:pw@video.example.com:8443/path#frag"))
+        assertEquals("192.168.1.10", SiteConfig.extractDomain("http://192.168.1.10:8080/stream"))
+        assertEquals("localhost", SiteConfig.extractDomain("localhost:3000"))
+        assertEquals("", SiteConfig.extractDomain("   "))
+    }
+
+    @Test
+    fun testNormalizedUrlKey() {
+        assertEquals(SiteConfig.normalizedUrlKey("https://Example.com/"), SiteConfig.normalizedUrlKey("http://www.example.com"))
+        assertEquals("example.com/watch", SiteConfig.normalizedUrlKey("https://example.com/watch/#top"))
+    }
+
+    @Test
+    fun testPercentDecoding() {
+        assertEquals("My Video Ep 1.mp4", DomainMatcher.decodePercentEncoding("My%20Video+Ep%201.mp4"))
+        assertEquals("日本.mp4", DomainMatcher.decodePercentEncoding("%E6%97%A5%E6%9C%AC.mp4"))
+        assertEquals("100%zz", DomainMatcher.decodePercentEncoding("100%zz"))
+        assertEquals("plain.mkv", DomainMatcher.decodePercentEncoding("plain.mkv"))
+        assertEquals("AnimePahe Kimi no Na wa 01.mp4", DomainMatcher.extractFileNameFromUrl("https://cdn/x?file=AnimePahe%20Kimi%20no%20Na%20wa%2001.mp4"))
+    }
+
+    @Test
+    fun testMediaMimeDetection() {
+        assertEquals("application/x-mpegURL", DomainMatcher.mediaMimeTypeForUrl("https://cdn.example.com/live/index.m3u8?token=1"))
+        assertEquals("application/dash+xml", DomainMatcher.mediaMimeTypeForUrl("https://cdn.example.com/manifest.mpd"))
+        assertEquals("video/mp4", DomainMatcher.mediaMimeTypeForUrl("https://cdn.example.com/a.MP4"))
+        assertEquals(null, DomainMatcher.mediaMimeTypeForUrl("https://cdn.example.com/seg-001.ts"))
+        assertEquals(null, DomainMatcher.mediaMimeTypeForUrl("https://cdn.example.com/page.html"))
     }
 
     @Test
