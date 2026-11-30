@@ -33,13 +33,17 @@ class SiteRepository {
         private val lock = Any()
         private val customSites = mutableListOf<SiteConfig>()
         private val favoriteIds = mutableSetOf<String>()
+        private var initialized = false
 
         private val _sitesFlow = MutableStateFlow<List<SiteConfig>>(emptyList())
         val sitesFlow: StateFlow<List<SiteConfig>> = _sitesFlow.asStateFlow()
 
         init {
-            loadPersistedData()
-            refreshSites()
+            if (!initialized) {
+                initialized = true
+                loadPersistedData()
+                refreshSites()
+            }
         }
 
         fun loadPersistedData() {
@@ -81,12 +85,12 @@ class SiteRepository {
         }
 
         private fun refreshSites() {
-            val all = synchronized(lock) {
-                (customSites + DefaultCatalog.sites).map { site ->
+            synchronized(lock) {
+                val all = (customSites + DefaultCatalog.sites).map { site ->
                     site.copy(isFavorite = favoriteIds.contains(site.id))
                 }
+                _sitesFlow.update { all }
             }
-            _sitesFlow.update { all }
         }
     }
 
@@ -245,7 +249,12 @@ class SiteRepository {
                 }
                 for (site in parsedList) {
                     val key = SiteConfig.normalizedUrlKey(site.url)
-                    idByUrlKey[key]?.let { oldId -> if (oldId != site.id) merged.remove(oldId) }
+                    idByUrlKey[key]?.let { oldId ->
+                        if (oldId != site.id) {
+                            merged.remove(oldId)
+                            if (favoriteIds.remove(oldId)) favoriteIds.add(site.id)
+                        }
+                    }
                     merged.remove(site.id)
                     merged[site.id] = site
                     idByUrlKey[key] = site.id
