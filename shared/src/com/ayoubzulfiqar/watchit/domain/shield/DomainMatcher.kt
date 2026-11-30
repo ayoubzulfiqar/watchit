@@ -206,14 +206,18 @@ object DomainMatcher {
         return host.trim().lowercase().removePrefix("www.")
     }
 
-    /** True for the site's own domain and the CDNs it explicitly declares (never subject to block lists). */
-    fun isSiteOrDeclaredCdn(host: String, site: SiteConfig): Boolean {
+    /** True for the opened site itself. The site must never be shielded from the user. */
+    fun isSiteHost(host: String, site: SiteConfig): Boolean {
         if (host.isBlank()) return false
         val cleanHost = normalizeDomain(host)
         val cleanDomain = normalizeDomain(site.domain)
-        if (cleanDomain.isNotBlank() && (cleanHost == cleanDomain || cleanHost.endsWith(".$cleanDomain"))) {
-            return true
-        }
+        return cleanDomain.isNotBlank() && (cleanHost == cleanDomain || cleanHost.endsWith(".$cleanDomain"))
+    }
+
+    /** True for CDNs declared by the site. Checked after block lists so a catalog cannot exempt a tracker. */
+    fun isDeclaredCdn(host: String, site: SiteConfig): Boolean {
+        if (host.isBlank()) return false
+        val cleanHost = normalizeDomain(host)
         for (safe in site.safeCdnDomains) {
             val cleanSafe = normalizeDomain(safe)
             if (cleanSafe.isNotBlank() && (cleanHost == cleanSafe || cleanHost.endsWith(".$cleanSafe"))) {
@@ -222,6 +226,10 @@ object DomainMatcher {
         }
         return false
     }
+
+    /** True for the site's own domain or a CDN it explicitly declares. */
+    fun isSiteOrDeclaredCdn(host: String, site: SiteConfig): Boolean =
+        isSiteHost(host, site) || isDeclaredCdn(host, site)
 
     fun isHostAllowed(host: String, site: SiteConfig): Boolean {
         if (host.isBlank()) return false
