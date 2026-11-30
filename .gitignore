@@ -1,4 +1,7 @@
 *.iml
+*.apk
+*.idsig
+local.properties
 .kotlin
 build/
 .idea/
