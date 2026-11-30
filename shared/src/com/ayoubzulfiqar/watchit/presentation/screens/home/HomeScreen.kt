@@ -7,13 +7,16 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -41,8 +44,8 @@ import com.ayoubzulfiqar.watchit.presentation.screens.player.PlayerScreen
 import com.ayoubzulfiqar.watchit.presentation.screens.settings.SettingsScreen
 import com.ayoubzulfiqar.watchit.presentation.theme.CyberIcons
 import com.ayoubzulfiqar.watchit.presentation.theme.WatchItTheme
+import com.ayoubzulfiqar.watchit.presentation.util.UndoManager
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 
 class HomeScreen : Screen {
 
@@ -53,8 +56,6 @@ class HomeScreen : Screen {
     override fun Content() {
         val navigator = LocalNavigator.currentOrThrow
         val theme = WatchItTheme.colors
-        val scope = rememberCoroutineScope()
-        val snackbarHostState = remember { SnackbarHostState() }
 
         val siteRepository = remember { SiteRepository() }
         val historyRepository = remember { HistoryRepository() }
@@ -64,10 +65,11 @@ class HomeScreen : Screen {
         val activeDownloads by DownloadRepository.activeCount.collectAsState()
         val isSyncing = CatalogSyncManager.isSyncing
 
-        var searchQuery by remember { mutableStateOf("") }
-        var debouncedQuery by remember { mutableStateOf("") }
-        var sortMode by remember { mutableStateOf(SiteSortMode.FAVORITES_FIRST) }
-        var selectedCategory by remember { mutableStateOf(SiteCategory.ALL) }
+        var searchQuery by rememberSaveable { mutableStateOf("") }
+        var debouncedQuery by rememberSaveable { mutableStateOf("") }
+        var sortModeKey by rememberSaveable { mutableStateOf(SiteSortMode.FAVORITES_FIRST.name) }
+        val sortMode = SiteSortMode.entries.firstOrNull { it.name == sortModeKey } ?: SiteSortMode.FAVORITES_FIRST
+        var selectedCategory by rememberSaveable { mutableStateOf(SiteCategory.ALL) }
 
         // Large catalogs: filter on a short debounce instead of on every keystroke.
         LaunchedEffect(searchQuery, sites.size) {
@@ -151,15 +153,12 @@ class HomeScreen : Screen {
         }
         val onDeleteSite: (SiteConfig) -> Unit = { site ->
             siteRepository.deleteCustomSite(site.id)
-            scope.launch {
-                val result = snackbarHostState.showSnackbar(
-                    message = "Removed ${site.name}",
-                    actionLabel = "UNDO",
-                    duration = SnackbarDuration.Short
-                )
-                if (result == SnackbarResult.ActionPerformed) {
-                    siteRepository.addCustomSite(site)
-                }
+            UndoManager.show(
+                message = "Removed ${site.name}",
+                actionLabel = "UNDO",
+                duration = SnackbarDuration.Short
+            ) {
+                siteRepository.addCustomSite(site)
             }
         }
 
@@ -237,7 +236,6 @@ class HomeScreen : Screen {
                     colors = TopAppBarDefaults.topAppBarColors(containerColor = theme.background)
                 )
             },
-            snackbarHost = { SnackbarHost(snackbarHostState) },
             containerColor = theme.background,
             modifier = Modifier.navigationBarsPadding()
         ) { padding ->
@@ -287,6 +285,7 @@ class HomeScreen : Screen {
                                     }
                                 },
                                 singleLine = true,
+                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                                 colors = OutlinedTextFieldDefaults.colors(
                                     focusedBorderColor = theme.primary,
                                     unfocusedBorderColor = theme.border,
@@ -358,7 +357,7 @@ class HomeScreen : Screen {
                                             .clip(RoundedCornerShape(8.dp))
                                             .clickable {
                                                 val modes = SiteSortMode.entries
-                                                sortMode = modes[(modes.indexOf(sortMode) + 1) % modes.size]
+                                                sortModeKey = modes[(modes.indexOf(sortMode) + 1) % modes.size].name
                                             }
                                             .padding(horizontal = 6.dp, vertical = 2.dp)
                                     ) {
