@@ -11,6 +11,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -68,16 +69,17 @@ fun DownloadsView(onBack: () -> Unit) {
         allTasks.filter { it.status == DownloadStatus.FAILED || it.status == DownloadStatus.CANCELLED }.sortedByDescending { it.createdAt }
     }
 
-    var selectedTab by remember {
+    var selectedTabKey by rememberSaveable {
         mutableStateOf(
             when {
                 activeTasks.isNotEmpty() -> DownloadTab.ACTIVE
                 completedTasks.isNotEmpty() -> DownloadTab.COMPLETED
                 failedTasks.isNotEmpty() -> DownloadTab.FAILED
                 else -> DownloadTab.ACTIVE
-            }
+            }.name
         )
     }
+    val selectedTab = DownloadTab.entries.firstOrNull { it.name == selectedTabKey } ?: DownloadTab.ACTIVE
     var showClearConfirm by remember { mutableStateOf(false) }
 
     val tabCounts = mapOf(
@@ -169,7 +171,7 @@ fun DownloadsView(onBack: () -> Unit) {
                             .weight(1f)
                             .clip(RoundedCornerShape(10.dp))
                             .background(if (selected) theme.primary else Color.Transparent)
-                            .clickable { selectedTab = tab }
+                            .clickable { selectedTabKey = tab.name }
                             .padding(vertical = 10.dp),
                         contentAlignment = Alignment.Center
                     ) {
