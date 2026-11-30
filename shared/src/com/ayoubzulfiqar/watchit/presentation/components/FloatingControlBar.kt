@@ -3,7 +3,9 @@ package com.ayoubzulfiqar.watchit.presentation.components
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -52,8 +54,8 @@ fun FloatingControlBar(
     var showMenu by remember { mutableStateOf(false) }
     val theme = WatchItTheme.colors
 
-    val barBackground = Color.Black.copy(alpha = 0.38f)
-    val barBorder = Color.White.copy(alpha = 0.18f)
+    val barBackground = (if (theme.isDark) theme.background else theme.surface).copy(alpha = 0.82f)
+    val barBorder = theme.border.copy(alpha = 0.9f)
 
     Box(
         modifier = modifier
@@ -67,14 +69,15 @@ fun FloatingControlBar(
             // Minimal collapsed pill: Back, [Stream], Expand, and Close
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
             ) {
-                IconButton(onClick = onBack, modifier = Modifier.size(36.dp)) {
+                IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
                     Icon(CyberIcons.ArrowBack, contentDescription = "Back", tint = theme.primary, modifier = Modifier.size(18.dp))
                 }
 
                 if (showStreamButton) {
-                    IconButton(onClick = onDownloadStream, modifier = Modifier.size(36.dp)) {
+                    IconButton(onClick = onDownloadStream, modifier = Modifier.size(48.dp)) {
                         Icon(CyberIcons.Download, contentDescription = "Streams", tint = theme.accentGreen, modifier = Modifier.size(18.dp))
                     }
                 }
@@ -82,69 +85,73 @@ fun FloatingControlBar(
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(12.dp))
-                        .background(Color.White.copy(alpha = 0.12f))
+                        .background(theme.surfaceHigh.copy(alpha = 0.7f))
                         .clickable { isCollapsed = false }
-                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                        .height(44.dp)
+                        .padding(horizontal = 12.dp),
+                    contentAlignment = Alignment.Center
                 ) {
                     Text(text = "•••", color = theme.primary, fontSize = 11.sp, fontWeight = FontWeight.Black)
                 }
 
-                IconButton(onClick = onClose, modifier = Modifier.size(36.dp)) {
+                IconButton(onClick = onClose, modifier = Modifier.size(48.dp)) {
                     Icon(CyberIcons.Close, contentDescription = "Close", tint = theme.accentPink, modifier = Modifier.size(18.dp))
                 }
             }
         } else {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(2.dp)
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
             ) {
                 // Back button (Always responsive: navigates web history or pops to home)
-                IconButton(onClick = onBack, modifier = Modifier.size(36.dp)) {
+                IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
                     Icon(
                         imageVector = CyberIcons.ArrowBack,
                         contentDescription = "Back",
-                        tint = if (canGoBack) theme.primary else Color.White,
+                        tint = if (canGoBack) theme.primary else theme.textMuted,
                         modifier = Modifier.size(18.dp)
                     )
                 }
 
-                IconButton(onClick = onForward, enabled = canGoForward, modifier = Modifier.size(36.dp)) {
+                IconButton(onClick = onForward, enabled = canGoForward, modifier = Modifier.size(48.dp)) {
                     Icon(
                         imageVector = CyberIcons.ArrowForward,
                         contentDescription = "Forward",
-                        tint = if (canGoForward) theme.primary else Color.White.copy(alpha = 0.35f),
+                        tint = if (canGoForward) theme.primary else theme.textMuted.copy(alpha = 0.5f),
                         modifier = Modifier.size(18.dp)
                     )
                 }
 
-                IconButton(onClick = onReload, modifier = Modifier.size(36.dp)) {
-                    Icon(CyberIcons.Refresh, contentDescription = "Reload", tint = Color.White, modifier = Modifier.size(18.dp))
+                IconButton(onClick = onReload, modifier = Modifier.size(48.dp)) {
+                    Icon(CyberIcons.Refresh, contentDescription = "Reload", tint = theme.textPrimary, modifier = Modifier.size(18.dp))
                 }
 
                 // Desktop / Mobile UA Switcher Pill
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(12.dp))
-                        .background(if (isDesktopMode) theme.secondary.copy(alpha = 0.35f) else Color.White.copy(alpha = 0.12f))
-                        .border(1.dp, if (isDesktopMode) theme.secondary else Color.White.copy(alpha = 0.15f), RoundedCornerShape(12.dp))
+                        .background(if (isDesktopMode) theme.secondary.copy(alpha = 0.35f) else theme.surfaceHigh.copy(alpha = 0.7f))
+                        .border(1.dp, if (isDesktopMode) theme.secondary else theme.border, RoundedCornerShape(12.dp))
                         .clickable(onClick = onToggleDesktop)
-                        .padding(horizontal = 7.dp, vertical = 4.dp),
+                        .height(44.dp)
+                        .padding(horizontal = 10.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
                         text = if (isDesktopMode) "PC" else "MOB",
-                        color = if (isDesktopMode) theme.secondary else Color.White,
+                        color = if (isDesktopMode) theme.secondary else theme.textPrimary,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold
                     )
                 }
 
                 // Immersive / Fullscreen Toggle (Hides status & navigation bars)
-                IconButton(onClick = onToggleImmersive, modifier = Modifier.size(36.dp)) {
+                IconButton(onClick = onToggleImmersive, modifier = Modifier.size(48.dp)) {
                     Icon(
                         imageVector = if (isImmersiveMode) CyberIcons.FullscreenExit else CyberIcons.Fullscreen,
                         contentDescription = if (isImmersiveMode) "Exit Immersive" else "Immersive Mode",
-                        tint = if (isImmersiveMode) theme.primary else Color.White,
+                        tint = if (isImmersiveMode) theme.primary else theme.textPrimary,
                         modifier = Modifier.size(18.dp)
                     )
                 }
@@ -185,8 +192,8 @@ fun FloatingControlBar(
 
                 // More menu
                 Box {
-                    IconButton(onClick = { showMenu = true }, modifier = Modifier.size(32.dp)) {
-                        Icon(CyberIcons.MoreVert, contentDescription = "More", tint = Color.White, modifier = Modifier.size(18.dp))
+                    IconButton(onClick = { showMenu = true }, modifier = Modifier.size(48.dp)) {
+                        Icon(CyberIcons.MoreVert, contentDescription = "More", tint = theme.textPrimary, modifier = Modifier.size(18.dp))
                     }
                     DropdownMenu(
                         expanded = showMenu,
@@ -218,7 +225,7 @@ fun FloatingControlBar(
                 }
 
                 // Close / Exit
-                IconButton(onClick = onClose, modifier = Modifier.size(36.dp)) {
+                IconButton(onClick = onClose, modifier = Modifier.size(48.dp)) {
                     Icon(CyberIcons.Close, contentDescription = "Close", tint = theme.accentPink, modifier = Modifier.size(18.dp))
                 }
             }
@@ -251,7 +258,8 @@ private fun CounterPill(
             .background(accent.copy(alpha = if (strong) 0.32f else 0.2f))
             .border(1.dp, accent.copy(alpha = if (strong) 0.9f else 0.4f), CircleShape)
             .clickable(onClick = onClick)
-            .padding(horizontal = 8.dp, vertical = 4.dp)
+            .height(44.dp)
+            .padding(horizontal = 10.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             Icon(imageVector = icon, contentDescription = contentDescription, tint = accent, modifier = Modifier.size(12.dp))
