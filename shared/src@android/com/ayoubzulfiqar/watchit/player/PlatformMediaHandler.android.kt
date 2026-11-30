@@ -3,6 +3,7 @@ package com.ayoubzulfiqar.watchit.player
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Environment
 import androidx.core.content.FileProvider
 import java.io.File
 
@@ -18,6 +19,20 @@ actual object PlatformMediaHandler {
     private fun fileUri(context: Context, file: File): Uri =
         FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
 
+    private fun allowedRoots(context: Context): List<File> = listOfNotNull(
+        runCatching { File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "WatchIt").canonicalFile }.getOrNull(),
+        runCatching { Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS).canonicalFile }.getOrNull(),
+        runCatching { context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)?.canonicalFile }.getOrNull(),
+        runCatching { context.filesDir.canonicalFile }.getOrNull()
+    )
+
+    private fun isAllowedFile(context: Context, path: String): File? {
+        if (path.isBlank()) return null
+        val file = runCatching { File(path).canonicalFile }.getOrNull() ?: return null
+        if (!file.isFile || allowedRoots(context).none { file.startsWith(it) }) return null
+        return file
+    }
+
     private fun launch(context: Context, intent: Intent): Boolean {
         return try {
             context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
@@ -30,8 +45,7 @@ actual object PlatformMediaHandler {
 
     actual fun openFile(filePath: String, mimeType: String): Boolean {
         val context = appContext ?: return false
-        val file = File(filePath)
-        if (!file.exists()) return false
+        val file = isAllowedFile(context, filePath) ?: return false
         return try {
             val intent = Intent(Intent.ACTION_VIEW).apply {
                 setDataAndType(fileUri(context, file), mimeType.ifBlank { "video/*" })
@@ -46,8 +60,7 @@ actual object PlatformMediaHandler {
 
     actual fun shareFile(filePath: String, mimeType: String): Boolean {
         val context = appContext ?: return false
-        val file = File(filePath)
-        if (!file.exists()) return false
+        val file = isAllowedFile(context, filePath) ?: return false
         return try {
             val intent = Intent(Intent.ACTION_SEND).apply {
                 type = mimeType.ifBlank { "video/*" }
@@ -71,9 +84,17 @@ actual object PlatformMediaHandler {
         val intent = Intent(Intent.ACTION_VIEW).apply {
             setDataAndType(Uri.parse(url), mimeType.ifBlank { "video/*" })
             val headers = mutableListOf<String>()
-            if (!referer.isNullOrBlank()) {
+            val safeReferer = referer?.takeIf { it.isNotBlank() }?.let { raw ->
+                runCatching {
+                    val uri = Uri.parse(raw)
+                    val scheme = uri.scheme
+                    val host = uri.host
+                    if (scheme != null && host != null) "$scheme://$host" else null
+                }.getOrNull()
+            }
+            if (safeReferer != null) {
                 headers += "Referer"
-                headers += referer
+                headers += safeReferer
             }
             headers += "User-Agent"
             headers += MOBILE_USER_AGENT
@@ -110,19 +131,15 @@ actual object PlatformMediaHandler {
     }
 
     actual fun fileExists(filePath: String): Boolean {
-        if (filePath.isBlank()) return false
-        return try {
-            File(filePath).exists()
-        } catch (_: Exception) {
-            false
-        }
+        val context = appContext ?: return false
+        return isAllowedFile(context, filePath) != null
     }
 
     actual fun deleteFile(filePath: String): Boolean {
-        if (filePath.isBlank()) return false
+        val context = appContext ?: return false
+        val file = isAllowedFile(context, filePath) ?: return false
         return try {
-            val file = File(filePath)
-            !file.exists() || file.delete()
+            file.delete()
         } catch (_: Exception) {
             false
         }
