@@ -7,8 +7,10 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
+import androidx.core.app.ServiceCompat
 import com.ayoubzulfiqar.watchit.MainActivity
 import com.ayoubzulfiqar.watchit.domain.download.DownloadRepository
 import com.ayoubzulfiqar.watchit.domain.download.DownloadStatus
@@ -63,7 +65,12 @@ class WatchItDownloadService : Service() {
         createNotificationChannels()
 
         val initialNotif = buildNotification("WatchIt Downloader", "Preparing download...", 0, isOngoing = true)
-        startForeground(NOTIFICATION_ID, initialNotif)
+        ServiceCompat.startForeground(
+            this,
+            NOTIFICATION_ID,
+            initialNotif,
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
+        )
 
         serviceScope.launch {
             DownloadRepository.tasks.collectLatest { taskList ->
@@ -131,6 +138,7 @@ class WatchItDownloadService : Service() {
     }
 
     override fun onDestroy() {
+        DownloadRepository.persistNow()
         serviceScope.cancel()
         super.onDestroy()
     }
