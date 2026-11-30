@@ -36,7 +36,9 @@ data class HlsMediaPlaylist(
     val initSegmentUrl: String? = null,
     val targetDurationSec: Double = 0.0,
     val isLive: Boolean = false,
-    val mediaSequence: Long = 0L
+    val mediaSequence: Long = 0L,
+    val initSegmentByteRangeLength: Long? = null,
+    val initSegmentByteRangeOffset: Long? = null
 ) {
     val totalDurationSec: Double get() = segments.sumOf { it.durationSec }
     val isFragmentedMp4: Boolean
@@ -94,7 +96,10 @@ object HlsPlaylistParser {
         var currentKey: HlsKey? = null
         var pendingDuration = 0.0
         var pendingByteRange: Pair<Long, Long?>? = null
+        var byteRangeEnd = 0L
         var initSegment: String? = null
+        var initSegmentByteRangeLength: Long? = null
+        var initSegmentByteRangeOffset: Long? = null
         var targetDuration = 0.0
         var mediaSequence = 0L
         var hasEndList = false
@@ -125,15 +130,26 @@ object HlsPlaylistParser {
                 line.startsWith("#EXT-X-MAP:") -> {
                     val attrs = parseAttributes(line.substringAfter(':'))
                     attrs["URI"]?.let { initSegment = resolveUrl(baseUrl, it) }
+                    val mapRange = attrs["BYTERANGE"]?.let(::parseByteRange) ?: pendingByteRange
+                    initSegmentByteRangeLength = mapRange?.first
+                    initSegmentByteRangeOffset = mapRange?.let { it.second ?: 0L }
+                    pendingByteRange = null
+                    byteRangeEnd = 0L
                 }
                 line.startsWith("#EXTINF:") -> {
                     pendingDuration = line.substringAfter(':').substringBefore(',').trim().toDoubleOrNull() ?: 0.0
                 }
                 line.startsWith("#EXT-X-BYTERANGE:") -> {
-                    val spec = line.substringAfter(':')
-                    val length = spec.substringBefore('@').toLongOrNull()
-                    val offset = if (spec.contains('@')) spec.substringAfter('@').toLongOrNull() else null
-                    if (length != null) pendingByteRange = Pair(length, offset)
+                    val range = parseByteRange(line.substringAfter(':'))
+                    if (range != null) {
+                        val offset = range.second ?: byteRangeEnd
+                        pendingByteRange = Pair(range.first, offset)
+                        byteRangeEnd = offset + range.first
+                    }
+                }
+                line == "#EXT-X-DISCONTINUITY" -> {
+                    pendingByteRange = null
+                    byteRangeEnd = 0L
                 }
                 line.startsWith("#EXT-X-ENDLIST") -> hasEndList = true
                 line.startsWith("#") -> { /* other tags ignored */ }
@@ -160,8 +176,16 @@ object HlsPlaylistParser {
             initSegmentUrl = initSegment,
             targetDurationSec = targetDuration,
             isLive = !hasEndList,
-            mediaSequence = mediaSequence
+            mediaSequence = mediaSequence,
+            initSegmentByteRangeLength = initSegmentByteRangeLength,
+            initSegmentByteRangeOffset = initSegmentByteRangeOffset
         )
+    }
+
+    private fun parseByteRange(spec: String): Pair<Long, Long?>? {
+        val length = spec.substringBefore('@').trim().toLongOrNull() ?: return null
+        val offset = if ('@' in spec) spec.substringAfter('@').trim().toLongOrNull() else null
+        return Pair(length, offset)
     }
 
     /**
