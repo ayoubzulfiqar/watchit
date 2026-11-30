@@ -68,7 +68,7 @@ object PlatformDownloader : DownloadRepository.DownloadEngineListener {
     private val okHttpClient by lazy {
         OkHttpClient.Builder()
             .followRedirects(true)
-            .followSslRedirects(true)
+            .followSslRedirects(false)
             .retryOnConnectionFailure(true)
             .connectionPool(okhttp3.ConnectionPool(8, 5, TimeUnit.MINUTES))
             .connectTimeout(30, TimeUnit.SECONDS)
@@ -277,11 +277,16 @@ object PlatformDownloader : DownloadRepository.DownloadEngineListener {
     }
 
     private fun requestHeaders(task: DownloadTask): Map<String, String> {
-        val cookieManager = CookieManager.getInstance()
         val ref = task.referer?.takeIf { it.isNotBlank() } ?: task.url
-        val refCookie = try { cookieManager.getCookie(ref) } catch (_: Exception) { null }
-        val urlCookie = try { cookieManager.getCookie(task.url) } catch (_: Exception) { null }
-        val combinedCookie = listOfNotNull(refCookie, urlCookie).filter { it.isNotBlank() }.distinct().joinToString("; ")
+        val targetHost = runCatching { Uri.parse(task.url).host }.getOrNull()?.lowercase().orEmpty()
+        val refererHost = runCatching { Uri.parse(ref).host }.getOrNull()?.lowercase().orEmpty()
+        val cookieManager = CookieManager.getInstance()
+        val targetCookies = runCatching { cookieManager.getCookie(task.url) }.getOrNull().orEmpty()
+        // A referer on another origin must never supply cookies for this request.
+        val refererCookies = if (targetHost.isNotBlank() && targetHost == refererHost) {
+            runCatching { cookieManager.getCookie(ref) }.getOrNull().orEmpty()
+        } else ""
+        val combinedCookie = listOf(targetCookies, refererCookies).filter { it.isNotBlank() }.distinct().joinToString("; ")
         val headers = LinkedHashMap<String, String>()
         headers["User-Agent"] = task.userAgent?.takeIf { it.isNotBlank() } ?: MOBILE_USER_AGENT
         headers["Accept"] = "*/*"
@@ -489,14 +494,14 @@ object PlatformDownloader : DownloadRepository.DownloadEngineListener {
 
     private fun isOnUnmeteredNetwork(ctx: Context): Boolean {
         return try {
-            val cm = ctx.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return true
+            val cm = ctx.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return false
             val network = cm.activeNetwork ?: return false
             val caps = cm.getNetworkCapabilities(network) ?: return false
             caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
                 caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) ||
                 caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
         } catch (_: Exception) {
-            true
+            false
         }
     }
 
