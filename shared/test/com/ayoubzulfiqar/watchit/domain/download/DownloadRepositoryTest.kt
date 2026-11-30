@@ -1,5 +1,8 @@
 package com.ayoubzulfiqar.watchit.domain.download
 
+import com.ayoubzulfiqar.watchit.data.local.PlatformStorage
+import java.util.Collections
+import java.util.concurrent.CountDownLatch
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
@@ -95,6 +98,7 @@ class DownloadRepositoryTest {
     @Test
     fun testConcurrentEnqueueAndUpdateProgress() {
         val repo = DownloadRepository
+        repo.setEngineListener(null)
         repo.clearAll()
 
         val taskCount = 50
@@ -108,22 +112,79 @@ class DownloadRepositoryTest {
         assertEquals(taskCount, repo.tasks.value.size)
         assertEquals(taskCount, repo.activeCount.value)
 
-        // Simulate simultaneous updates across threads
+        val start = CountDownLatch(1)
+        val done = CountDownLatch(taskCount)
+        val errors = Collections.synchronizedList(mutableListOf<Throwable>())
         tasks.forEachIndexed { index, task ->
-            repo.updateProgress(
-                id = task.id,
-                downloaded = (index + 1) * 10L,
-                total = 1000L,
-                speed = 50L
-            )
+            Thread {
+                try {
+                    start.await()
+                    repo.updateProgress(
+                        id = task.id,
+                        downloaded = (index + 1) * 10L,
+                        total = 1000L,
+                        speed = 50L
+                    )
+                } catch (t: Throwable) {
+                    errors += t
+                } finally {
+                    done.countDown()
+                }
+            }.start()
         }
+        start.countDown()
+        done.await()
 
+        assertTrue(errors.isEmpty())
         tasks.forEachIndexed { index, task ->
             val updated = repo.getTask(task.id)
             assertNotNull(updated)
             assertEquals((index + 1) * 10L, updated.downloadedBytes)
             assertEquals(DownloadStatus.DOWNLOADING, updated.status)
         }
+        assertEquals(taskCount, repo.tasks.value.size)
+    }
+
+    @Test
+    fun testEnqueuePersistsImmediately() {
+        val repo = DownloadRepository
+        repo.setEngineListener(null)
+        repo.clearAll()
+
+        val task = repo.enqueue("https://example.com/persist.mp4", "persist.mp4")
+        val raw = PlatformStorage.loadString("watchit_download_tasks_v1")
+        assertNotNull(raw)
+        assertTrue(raw.contains(task.id))
+        assertTrue(raw.contains("persist.mp4"))
+    }
+
+    @Test
+    fun testPersistedTasksReloadAsPaused() {
+        val repo = DownloadRepository
+        repo.setEngineListener(null)
+        repo.clearAll()
+
+        val task = repo.enqueue("https://example.com/reload.mp4", "reload.mp4")
+        repo.updateStatus(task.id, DownloadStatus.DOWNLOADING)
+        repo.persistNow()
+        repo.loadPersisted()
+
+        assertEquals(DownloadStatus.PAUSED, repo.getTask(task.id)?.status)
+        assertEquals(0, repo.activeCount.value)
+    }
+
+    @Test
+    fun testTerminalStatusCannotBeResurrected() {
+        val repo = DownloadRepository
+        repo.setEngineListener(null)
+        repo.clearAll()
+
+        val task = repo.enqueue("https://example.com/terminal.mp4", "terminal.mp4")
+        repo.updateStatus(task.id, DownloadStatus.COMPLETED)
+        repo.updateStatus(task.id, DownloadStatus.DOWNLOADING)
+        assertEquals(DownloadStatus.COMPLETED, repo.getTask(task.id)?.status)
+        repo.updateStatus(task.id, DownloadStatus.CANCELLED)
+        assertEquals(DownloadStatus.COMPLETED, repo.getTask(task.id)?.status)
     }
 
     private class RecordingListener : DownloadRepository.DownloadEngineListener {
