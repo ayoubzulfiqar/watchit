@@ -18,9 +18,13 @@ class HistoryRepository {
 
         private val _historyFlow = MutableStateFlow<List<WatchHistory>>(emptyList())
         val historyFlow: StateFlow<List<WatchHistory>> = _historyFlow.asStateFlow()
+        private var initialized = false
 
         init {
-            loadPersistedHistory()
+            if (!initialized) {
+                initialized = true
+                loadPersistedHistory()
+            }
         }
 
         fun loadPersistedHistory() {
