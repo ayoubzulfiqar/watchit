@@ -189,17 +189,23 @@ object FilterListManager {
         if (!updateMutex.tryLock()) return 0
         isUpdating = true
         var updated = 0
+        val failed = mutableListOf<String>()
         try {
             val now = PlatformStorage.currentTimeMillis()
             for (source in sources.filter { it.enabled }) {
                 if (!force && (now - source.lastUpdated) < REFRESH_INTERVAL_MS && source.entryCount > 0) continue
-                if (fetchAndCache(source)) updated++
+                if (fetchAndCache(source)) {
+                    updated++
+                } else {
+                    val error = sources.firstOrNull { it.id == source.id }?.lastError ?: "update failed"
+                    failed += "${source.name}: $error"
+                }
             }
             rebuildFromCache()
-            statusMessage = if (updated > 0) {
-                "Updated $updated filter list${if (updated == 1) "" else "s"} • ${activeEntryCount} hosts active"
-            } else {
-                "Filter lists are up to date • ${activeEntryCount} hosts active"
+            statusMessage = when {
+                failed.isNotEmpty() -> failed.joinToString("; ")
+                updated > 0 -> "Updated $updated filter list${if (updated == 1) "" else "s"} • ${activeEntryCount} hosts active"
+                else -> "Filter lists are up to date • ${activeEntryCount} hosts active"
             }
         } finally {
             isUpdating = false
@@ -240,8 +246,8 @@ object FilterListManager {
         val stored = PlatformStorage.writeAppFile(cacheFileName(source.id), domains.joinToString("\n"))
         sources = sources.map {
             if (it.id == source.id) it.copy(
-                lastUpdated = PlatformStorage.currentTimeMillis(),
-                entryCount = domains.size,
+                lastUpdated = if (stored) PlatformStorage.currentTimeMillis() else source.lastUpdated,
+                entryCount = if (stored) domains.size else source.entryCount,
                 lastError = if (stored) null else "Could not cache list on disk"
             ) else it
         }
