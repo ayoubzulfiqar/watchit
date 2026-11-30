@@ -108,7 +108,42 @@ class HlsPlaylistParserTest {
         assertEquals(1000L, parsed.segments[0].byteRangeLength)
         assertEquals(0L, parsed.segments[0].byteRangeOffset)
         assertEquals(1000L, parsed.segments[1].byteRangeLength)
-        assertNull(parsed.segments[1].byteRangeOffset)
+        assertEquals(1000L, parsed.segments[1].byteRangeOffset)
+    }
+
+    @Test
+    fun implicitByteRangesFollowPreviousRangeAndResetOnDiscontinuity() {
+        val text = "#EXTM3U\n" +
+            "#EXT-X-BYTERANGE:100@0\n#EXTINF:4,\na.ts\n" +
+            "#EXT-X-BYTERANGE:200\n#EXTINF:4,\nb.ts\n" +
+            "#EXT-X-BYTERANGE:50\n#EXTINF:4,\nc.ts\n" +
+            "#EXT-X-DISCONTINUITY\n" +
+            "#EXT-X-BYTERANGE:300\n#EXTINF:4,\nd.ts\n" +
+            "#EXT-X-BYTERANGE:400@1000\n#EXTINF:4,\ne.ts\n" +
+            "#EXT-X-BYTERANGE:75\n#EXTINF:4,\nf.ts\n" +
+            "#EXT-X-ENDLIST\n"
+        val parsed = HlsPlaylistParser.parseMedia(text, "https://x.com/p.m3u8")
+        assertEquals(listOf(100L, 200L, 50L, 300L, 400L, 75L), parsed.segments.map { it.byteRangeLength })
+        assertEquals(listOf(0L, 100L, 300L, 0L, 1000L, 1400L), parsed.segments.map { it.byteRangeOffset })
+    }
+
+    @Test
+    fun capturesInitSegmentByteRange() {
+        val withAttribute = "#EXTM3U\n#EXT-X-MAP:URI=\"init.mp4\",BYTERANGE=\"728@16\"\n#EXTINF:4,\nseg1.m4s\n#EXT-X-ENDLIST\n"
+        val parsedAttribute = HlsPlaylistParser.parseMedia(withAttribute, "https://x.com/a/p.m3u8")
+        assertEquals(728L, parsedAttribute.initSegmentByteRangeLength)
+        assertEquals(16L, parsedAttribute.initSegmentByteRangeOffset)
+
+        val withTag = "#EXTM3U\n#EXT-X-BYTERANGE:64\n#EXT-X-MAP:URI=\"init.mp4\"\n#EXT-X-BYTERANGE:10\n#EXTINF:4,\nseg1.m4s\n#EXT-X-ENDLIST\n"
+        val parsedTag = HlsPlaylistParser.parseMedia(withTag, "https://x.com/a/p.m3u8")
+        assertEquals(64L, parsedTag.initSegmentByteRangeLength)
+        assertEquals(0L, parsedTag.initSegmentByteRangeOffset)
+        assertEquals(0L, parsedTag.segments[0].byteRangeOffset)
+
+        val plain = "#EXTM3U\n#EXT-X-MAP:URI=\"init.mp4\"\n#EXTINF:4,\nseg1.m4s\n#EXT-X-ENDLIST\n"
+        val parsedPlain = HlsPlaylistParser.parseMedia(plain, "https://x.com/a/p.m3u8")
+        assertNull(parsedPlain.initSegmentByteRangeLength)
+        assertNull(parsedPlain.initSegmentByteRangeOffset)
     }
 
     @Test
