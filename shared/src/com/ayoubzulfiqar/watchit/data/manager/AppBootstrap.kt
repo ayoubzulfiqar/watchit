@@ -17,51 +17,64 @@ object AppBootstrap {
 
     private val lock = Any()
     private var started = false
+    private var running = false
 
     /** True once [runOnce] has been invoked in this process. */
     val hasStarted: Boolean
-        get() = synchronized(lock) { started }
+        get() = synchronized(lock) { started || running }
 
     @OptIn(ExperimentalResourceApi::class)
     suspend fun runOnce() {
         synchronized(lock) {
-            if (started) return
-            started = true
+            if (started || running) return
+            running = true
         }
-
-        // 0. Shield: user rules, cached filter lists, then a background refresh when stale.
-        AppSettings.applyShieldRules()
-        FilterListManager.initialize()
-
-        // 1. Bundled catalog: imported only when its content changed since the last import so sites
-        //    the user deleted do not resurrect on every launch.
         try {
-            val bytes = Res.readBytes("files/sites.json")
-            val json = bytes.decodeToString()
-            val trimmed = json.trim()
-            if (trimmed.isNotBlank() && trimmed != "[]") {
-                val hash = trimmed.hashCode().toString()
-                val previous = PlatformStorage.loadString(KEY_BUNDLED_CATALOG_HASH)
-                if (previous != hash) {
-                    val res = SiteRepository().importJson(json)
-                    if (res.isSuccess) {
-                        PlatformStorage.saveString(KEY_BUNDLED_CATALOG_HASH, hash)
+            // 0. Shield: user rules, cached filter lists, then a background refresh when stale.
+            try {
+                AppSettings.applyShieldRules()
+            } catch (_: Exception) {
+            }
+            try {
+                FilterListManager.initialize()
+            } catch (_: Exception) {
+            }
+
+            // 1. Bundled catalog: imported only when its content changed since the last import so sites
+            //    the user deleted do not resurrect on every launch.
+            try {
+                val bytes = Res.readBytes("files/sites.json")
+                val json = bytes.decodeToString()
+                val trimmed = json.trim()
+                if (trimmed.isNotBlank() && trimmed != "[]") {
+                    val hash = trimmed.hashCode().toString()
+                    val previous = PlatformStorage.loadString(KEY_BUNDLED_CATALOG_HASH)
+                    if (previous != hash) {
+                        val res = SiteRepository().importJson(json)
+                        if (res.isSuccess) {
+                            PlatformStorage.saveString(KEY_BUNDLED_CATALOG_HASH, hash)
+                        }
                     }
                 }
+            } catch (_: Exception) {
+                // Missing or unreadable bundled catalog is fine.
             }
-        } catch (_: Exception) {
-            // Missing or unreadable bundled catalog is fine.
-        }
 
-        // 2. Remote auto-sync (explicit URL or primary mirror)
-        try {
-            if (CatalogSyncManager.autoSyncOnLaunch) {
-                val url = CatalogSyncManager.effectiveAutoSyncUrl
-                if (url.isNotBlank()) {
-                    CatalogSyncManager.syncFromRemote(url)
+            // 2. Remote auto-sync (explicit URL or primary mirror)
+            try {
+                if (CatalogSyncManager.autoSyncOnLaunch) {
+                    val url = CatalogSyncManager.effectiveAutoSyncUrl
+                    if (url.isNotBlank()) {
+                        CatalogSyncManager.syncFromRemote(url)
+                    }
                 }
+            } catch (_: Exception) {
             }
-        } catch (_: Exception) {
+        } finally {
+            synchronized(lock) {
+                running = false
+                started = true
+            }
         }
     }
 }
