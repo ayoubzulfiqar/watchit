@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Security vulnerability
+    url: https://github.com/ayoubzulfiqar/watchit/security/advisories/new
+    about: Report security issues privately. Do not open a public issue.
+  - name: Questions and support
+    url: https://github.com/ayoubzulfiqar/watchit/discussions
+    about: Ask questions and discuss usage here.
+  - name: Contribution rules
+    url: https://github.com/ayoubzulfiqar/watchit/blob/main/CONTRIBUTING.md
+    about: Read before proposing a pull request.
