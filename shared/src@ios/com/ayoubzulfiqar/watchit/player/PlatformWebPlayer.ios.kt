@@ -34,6 +34,6 @@ actual fun PlatformWebPlayer(
         PlatformMediaHandler.openInBrowser(initialUrl)
     }
     Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        Text("Opening ${site.name} in Safari…")
+        Text("${site.name}\nCatalog preview only on iOS. Opening in Safari.")
     }
 }
