@@ -4,7 +4,9 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -93,11 +95,12 @@ fun SiteCard(
             }
 
             Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(0.dp)
             ) {
                 if (site.isCustom && onEdit != null) {
-                    IconButton(onClick = onEdit, modifier = Modifier.size(26.dp)) {
+                    IconButton(onClick = onEdit, modifier = Modifier.size(44.dp)) {
                         Icon(
                             imageVector = CyberIcons.Edit,
                             contentDescription = "Edit Site",
@@ -107,7 +110,7 @@ fun SiteCard(
                     }
                 }
                 if (site.isCustom && onDelete != null) {
-                    IconButton(onClick = onDelete, modifier = Modifier.size(26.dp)) {
+                    IconButton(onClick = onDelete, modifier = Modifier.size(44.dp)) {
                         Icon(
                             imageVector = CyberIcons.Delete,
                             contentDescription = "Delete Site",
@@ -117,7 +120,7 @@ fun SiteCard(
                     }
                 }
 
-                IconButton(onClick = onToggleFavorite, modifier = Modifier.size(26.dp)) {
+                IconButton(onClick = onToggleFavorite, modifier = Modifier.size(44.dp)) {
                     Icon(
                         imageVector = CyberIcons.Star,
                         contentDescription = if (site.isFavorite) "Remove from favorites" else "Add to favorites",
