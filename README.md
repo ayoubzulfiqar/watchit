@@ -1,306 +1,203 @@
-# WatchIt Pro — Enterprise Video Streaming, Sniffer & Download Browser
+# WatchIt Pro
+
+WatchIt Pro is a video browser, media sniffer, and multi-segment download manager built with Kotlin Multiplatform and Compose Multiplatform. It combines a cyberpunk interface with stream detection, ad and pop-up defense, catalog synchronization, and durable download state.
+
+> **Platform status:** Android is the shipping target with the embedded WebView player, shield, sniffer, and downloader. The JVM desktop and iOS targets currently build a catalog browser that hands sites to the system browser. They are experimental previews and do not include the embedded player, shield, sniffer, or download engine.
 
 [![Kotlin](https://img.shields.io/badge/Kotlin-2.0.20-7F52FF.svg?logo=kotlin&logoColor=white)](https://kotlinlang.org/)
 [![Compose Multiplatform](https://img.shields.io/badge/Compose_Multiplatform-1.6.11-4285F4.svg?logo=jetpackcompose&logoColor=white)](https://www.jetbrains.com/lp/compose-multiplatform/)
-[![Platform Targets](https://img.shields.io/badge/Platforms-Android%20%7C%20JVM%20%7C%20iOS-34D399.svg)](#architecture--platform-support)
-[![Shield Engine](https://img.shields.io/badge/Shield_Engine-Ad_%26_Tracker_Defense-00F0FF.svg)](#ad--tracker-shield-engine)
-[![License](https://img.shields.io/badge/License-Proprietary_%2F_Closed_Source-FF007F.svg)](./LICENSE)
+[![Platforms](https://img.shields.io/badge/Platforms-Android_full%20%7C%20Desktop%20%26%20iOS_preview-34D399.svg)](#platform-support)
+[![License](https://img.shields.io/badge/License-Proprietary-FF007F.svg)](./LICENSE)
 
-**WatchIt Pro** is a high-performance, cross-platform video browser, media sniffer, and resilient multi-segment download manager built with **Compose Multiplatform** and **Kotlin 2.0**. Engineered from the ground up for power users, it combines a cyberpunk UI, real-time video stream detection, aggressive ad and pop-up defense, and enterprise catalog synchronization.
+## Contents
 
----
+- [Overview](#overview)
+- [Platform support](#platform-support)
+- [Architecture](#architecture)
+- [Core subsystems](#core-subsystems)
+- [Getting started](#getting-started)
+- [Configuration](#configuration)
+- [Project layout](#project-layout)
+- [Testing](#testing)
+- [Security and contributions](#security-and-contributions)
+- [License](#license)
 
-## Table of Contents
-- [Executive Overview](#executive-overview)
-- [Architecture & Multiplatform Stack](#architecture--multiplatform-stack)
-- [Core Engineering Subsystems](#core-engineering-subsystems)
-  - [1. Ad & Tracker Shield Engine](#1-ad--tracker-shield-engine)
-  - [2. Deep Media Sniffer & Stream Extractor](#2-deep-media-sniffer--stream-extractor)
-  - [3. Resilient Multi-Segment Download Manager](#3-resilient-multi-segment-download-manager)
-  - [4. Dynamic Catalog Engine & Cloud Synchronization](#4-dynamic-catalog-engine--cloud-synchronization)
-  - [5. Unified Backup & Disaster Recovery](#5-unified-backup--disaster-recovery)
-  - [6. Multi-Palette Cyberpunk & AMOLED Engine](#6-multi-palette-cyberpunk--amoled-engine)
-- [Project Directory Topology](#project-directory-topology)
-- [Enterprise Development & Toolchain Guide](#enterprise-development--toolchain-guide)
-  - [Prerequisites](#prerequisites)
-  - [Running Unit & Architecture Tests](#running-unit--architecture-tests)
-  - [Compiling Production & Debug Builds](#compiling-production--debug-builds)
-  - [Deploying to Connected Android Hardware](#deploying-to-connected-android-hardware)
-- [Configuration & JSON Catalog Specification](#configuration--json-catalog-specification)
-- [Proprietary License & Terms](#proprietary-license--terms)
+## Overview
 
----
+Mainstream video portals often combine layered redirects, forced intent-scheme hijacking, and fragmented streaming protocols. WatchIt separates browsing from playback:
 
-## Executive Overview
+1. Browse with a shield that suppresses pop-ups and filters network requests.
+2. Detect HTML5 video, iframes, XHR or Fetch manifests, direct media files, HLS, and DASH.
+3. Play detected streams in the in-app player, hand them to an external player, or download them.
+4. Synchronize catalogs from bundled assets, remote URLs, or local files.
+5. Keep catalog, favorites, history, and settings across restarts.
 
-Modern video streaming web portals are cluttered with multi-layer redirect ads, concealed web miners, forced intent-scheme hijacking (`intent://`, `market://`), and fragmented streaming protocols. Traditional browsers either break video playback or succumb to aggressive anti-adblock curtains.
+## Platform support
 
-WatchIt solves this challenge by decoupling web presentation from video streaming:
-1. **Browse with Clutter-Free Shield**: Navigates video sites with pop-up suppression, network-level URL filtering, and cosmetic DOM filtering.
-2. **Sniff Any Stream**: Automatically detects HTML5 `<video>`, `<iframe>` embeddings, background XHR/Fetch API requests, direct MP4 URLs, and HLS (`.m3u8`) or DASH (`.mpd`) video manifests.
-3. **Stream or Download**: Play detected streams in the hardware-accelerated In-App CyberPlayer, route to external media centers (VLC, MX Player), or download multi-gigabyte files with HTTP Range chunking and background services.
-4. **Synchronize Anywhere**: Sync custom streaming catalogs from GitHub raw repositories, Google Drive direct shares, or local device storage.
+| Capability | Android | JVM desktop | iOS |
+| --- | --- | --- | --- |
+| Catalog, search, favorites, history, settings, backup and restore | Yes | Yes | Yes |
+| Embedded WebView player, ad shield, stream sniffer | Yes | No (system browser handoff) | No (Safari handoff) |
+| HLS and direct downloads, foreground service | Yes | No | No |
+| File import and local playback | Yes | Yes | Experimental |
 
----
+The desktop and iOS modules remain in the build as preview targets. The features that define WatchIt Pro currently ship on Android only.
 
-## Architecture & Multiplatform Stack
+## Architecture
 
-WatchIt employs a decoupled layered architecture utilizing Kotlin Multiplatform's `expect`/`actual` pattern to maintain maximal code sharing with native performance:
+WatchIt uses a layered Multiplatform design with `expect`/`actual` boundaries for storage, media, and web rendering.
 
-```
+```text
 ┌────────────────────────────────────────────────────────────────────────┐
-│                        COMPOSE MULTIPLATFORM UI                        │
-│     HomeScreen  •  PlayerScreen  •  DownloadsScreen  •  SettingsScreen │
-│            Voyager Navigator  •  Cyberpunk Design System               │
-└───────────────────────────────────┬────────────────────────────────────┘
-                                    │
-┌───────────────────────────────────▼────────────────────────────────────┐
-│                       DOMAIN & APPLICATION LOGIC                       │
-│    SiteRepository  •  DownloadRepository  •  HistoryRepository         │
-│          AppSettings  •  CatalogSyncManager  •  DomainMatcher          │
-└───────────────────┬────────────────────────────────┬───────────────────┘
-                    │                                │
-┌───────────────────▼───────────────┐  ┌─────────────▼───────────────────┐
-│     HTTP & PARSER SUBSYSTEMS      │  │      STORAGE & MEDIA ADAPTER    │
-│  HttpCatalogFetcher (Ktor 3.0)    │  │  PlatformStorage (Android/JVM)  │
-│  SiteJsonParser (Kotlinx.Ser)     │  │  PlatformMediaHandler           │
-└───────────────────┬───────────────┘  └─────────────┬───────────────────┘
-                    │                                │
-┌───────────────────▼────────────────────────────────▼───────────────────┐
-│                     PLATFORM NATIVE ENGINES (ACTUAL)                   │
-│   Android: Chromium WebView + OkHttp 4 + Android Foreground Service    │
-│   Desktop (JVM): OkHttp Client + Swing FileChoosers + JCEF             │
-│   iOS: Darwin Ktor Client + Apple AVFoundation Stubs                   │
-└────────────────────────────────────────────────────────────────────────┘
+│                     COMPOSE MULTIPLATFORM UI                            │
+│   HomeScreen   PlayerScreen   DownloadsScreen   HistoryScreen          │
+│              SettingsScreen   Voyager Navigator   CyberTheme           │
+└──────────────────────────────┬─────────────────────────────────────────┘
+                               │
+┌──────────────────────────────▼─────────────────────────────────────────┐
+│                  DOMAIN AND APPLICATION LOGIC                           │
+│   SiteRepository   HistoryRepository   DownloadRepository               │
+│   AppSettings   CatalogSyncManager   ShieldPolicy   DomainMatcher       │
+└────────────┬──────────────────────────────────┬─────────────────────────┘
+             │                                  │
+┌────────────▼──────────────┐    ┌──────────────▼────────────────────────┐
+│   HTTP AND PARSER LAYER   │    │   STORAGE AND MEDIA ADAPTERS           │
+│   HttpCatalogFetcher      │    │   PlatformStorage (expect/actual)      │
+│   SiteJsonParser          │    │   PlatformMediaHandler                 │
+│   HlsPlaylistParser       │    │   PlatformWebPlayer                    │
+└────────────┬──────────────┘    └──────────────┬─────────────────────────┘
+             │                                  │
+┌────────────▼──────────────────────────────────▼─────────────────────────┐
+│                     PLATFORM NATIVE ENGINES                              │
+│   Android: WebView, Ktor OkHttp engine, foreground download service      │
+│   JVM: Ktor OkHttp engine, Swing picker, system browser handoff          │
+│   iOS: Darwin Ktor client, Safari handoff                                │
+└─────────────────────────────────────────────────────────────────────────┘
 ```
 
-### Core Libraries & Frameworks
-| Dependency | Version | Enterprise Purpose |
-|---|---|---|
-| **Kotlin** | `2.0.20` | Multiplatform compilation across JVM, Android, and iOS |
-| **Compose Multiplatform** | `1.6.11` | Declarative UI rendering 60 FPS interfaces across targets |
-| **Voyager** | `1.1.0-beta02` | Multiplatform Screen & Stack navigation with lifecycle management |
-| **Ktor Client** | `3.0.0` | Asynchronous multiplatform HTTP requests & remote catalog fetching |
-| **OkHttp** | `4.12.0` | High-throughput streaming chunk downloader with Range header support |
-| **Kotlinx Serialization** | `1.7.3` | Polymorphic, resilient JSON parsing with schema defaults |
-| **Kotlinx Coroutines** | `1.11.0` | Non-blocking asynchronous I/O and reactive `StateFlow` state |
+### Dependencies
 
----
+| Library | Version | Purpose |
+| --- | --- | --- |
+| Kotlin | 2.0.20 | Multiplatform compilation |
+| Compose Multiplatform | 1.6.11 | Shared declarative UI |
+| Voyager | 1.0.1 | Navigation and screen lifecycle |
+| Ktor Client | 3.0.0 | HTTP client across targets |
+| Koin | 3.5.6 | Dependency injection |
+| Kotlinx Serialization | 1.7.3 | JSON catalogs and persistence |
+| Kotlinx Coroutines | 1.11.0 | Asynchronous I/O and state |
 
-## Core Engineering Subsystems
+Room, SQLite, and compose-webview entries were removed because nothing in the codebase uses them.
 
-### 1. Ad & Tracker Shield Engine
-- **Layered host database** (`ShieldFilterList`): a curated built-in list of 170+ ad / pop-under / push-spam / mining / tracker apex domains **plus downloadable filter lists** (`FilterListManager`): Peter Lowe's ad servers and the AdGuard DNS filter are enabled by default, StevenBlack's unified hosts is optional, and any hosts-file, AdBlock (`||host^`) or plain-domain URL can be added. Lists are cached as private files, refreshed weekly in the background and compiled into a sorted 64-bit-hash table (`HostBlocklist`), so 100k hosts cost under 1 MB and each lookup is a few binary searches.
-- **Precedence that never breaks the site you opened** (`ShieldPolicy.classify`): user allowlist → the site itself and its declared CDNs → block lists → known-safe infrastructure (video CDNs, captchas, download hosts) → unknown third parties.
-- **Network level**: `shouldInterceptRequest` drops blocked hosts and, for unknown third parties, obvious ad-delivery paths (`/pagead/`, `/adserver/`, `/popunder`, `/vast`, …). Main documents are governed by the navigation policy instead.
-- **Navigation / popup / download policy** (unit tested): *Aggressive* mode drops every cross-origin navigation, `window.open` pop-under, `intent://` hijack and silent third-party file download; *Relaxed* mode allows user-tapped links and server redirects. Popups are captured in a throw-away WebView so they can never bypass the shield.
-- **In-page hardening**: `window.open` to blocked hosts and programmatic clicks on hidden anchors are neutralised; alert/confirm/prompt spam is auto-dismissed; EME protected-media permission is granted so licensed players work.
-- **DOM cleaner**: hides iframes from blocked hosts and standard ad-sized third-party iframes (300x250, 728x90, 320x50, …), removes anti-adblock walls (and unlocks scrolling), and strips transparent full-screen click-jacking layers; it re-runs on DOM mutations and after taps.
-- **Per-page report**: the shield pill opens a report with blocked / cleaned / lifetime counters and every blocked host with its source; **Allow** unblocks a host (e.g. a video CDN caught by a list) and reloads. Custom allow / block rules are editable in Settings.
-- **Strict TLS**: certificate errors are never bypassed; load failures show an in-app error card with Retry / Open in browser.
+## Core subsystems
 
-### 2. Deep Media Sniffer & Stream Extractor
-- **Multimodal Stream Discovery**:
-  - **DOM Mutation Traversal**: Injected JavaScript monitors dynamically spawned `<video>`, `<source>`, and `<iframe>` elements plus JW Player, Video.js and hls.js instances.
-  - **XHR / Fetch Hooking**: Intercepts asynchronous manifest requests in single-page applications (SPAs).
-  - **Chromium Request Sniffing**: Inspects native network requests for direct `.mp4`, `.m4v`, `.webm`, `.mkv`, `.mov`, `.m3u8` (HLS), and `.mpd` (DASH) content; ad-network hosts are excluded so pre-roll ads never pollute the list.
-- **Stream Capture Sheet**: Every stream found on the current page is listed (deduplicated, cleared on navigation) with per-stream **Download**, **CyberPlayer**, **External player** (VLC / MX Player via `ACTION_VIEW` with Referer headers) and **Copy URL** actions. The primary action follows the user's default player mode.
-- **CyberPlayer**: A clutter-free in-app HTML5 player page loaded with the originating site as base URL so protected CDNs still receive the right Referer and cookies.
-- **Watch Progress Tracking**: A throttled `timeupdate` hook reports playback position so "Continue Watching" shows real progress.
+### Shield engine
 
-### 3. Resilient Multi-Segment Download Manager
-- **HTTP Range Resume**: Partial files are resumed with `Range: bytes=X-` headers; the target path is pinned when the transfer starts so a resume never appends to the wrong file.
-- **HLS Assembly Engine**: `.m3u8` streams are downloaded as real media files. Master playlists pick the highest-bandwidth rendition; `EXT-X-MAP` init segments, `EXT-X-BYTERANGE` and AES-128 encrypted segments (explicit or sequence-derived IV) are supported. Live and DRM (SAMPLE-AES) streams are rejected with a clear message.
-- **Auto-Retry with Back-off**: Network errors and 5xx responses retry up to three times; 4xx errors fail fast with the HTTP status.
-- **Foreground Service Survivability**: `WatchItDownloadService` keeps transfers alive in the background, shows speed / ETA / queue depth, and only notifies for downloads that completed in the current session.
-- **Persisted Queue**: Task records survive process death; in-flight transfers come back as resumable PAUSED entries. Failed and cancelled downloads live in their own tab with one-tap retry.
-- **Data Cap Protection**: "Download over Wi-Fi only" parks transfers on metered networks and auto-resumes them when Wi-Fi returns.
-- **Concurrent Queue Coordinator**: Enforces the configured limit (1, 2, 3, or 5) and starts queued tasks as slots free up.
-- **Writable Directory Resolution**: Files land in `Downloads/WatchIt` when the OS allows it, with automatic fallback to app-scoped storage; the resolved folder is shown in Settings.
+A layered host database combines a curated list, user rules, and downloadable filter lists. Classification precedence is: user allowlist, the opened site, blocklists, hosts declared by the catalog as CDNs, then known-safe infrastructure. A remote catalog cannot exempt a blocked host by declaring it a CDN.
 
-### 4. Dynamic Catalog Engine & Cloud Synchronization
-- **Multi-Source Ingestion**:
-  1. **Bundled Asset**: Packaged `shared/composeResources/files/sites.json` loaded via Compose Resource API.
-  2. **Remote Cloud URLs**: Fetches remote catalogs from GitHub, Google Drive, Pastebin, or REST endpoints.
-  3. **Local Device Storage**: Native Android system document picker (`ActivityResultContracts.GetContent()`) and direct path loader (`/sdcard/Download/sites.json`).
-- **URL Auto-Normalization**:
-  - Automatically converts GitHub blob URLs (`github.com/.../blob/...`) to raw links (`raw.githubusercontent.com/...`).
-  - Converts Google Drive sharing links (`drive.google.com/file/d/ID/view`) into direct download links (`drive.google.com/uc?export=download&id=ID`).
-  - Converts Dropbox share links (`dl=0`) to direct streams (`dl=1`).
-- **Multi-Mirror Management**: Stores multiple catalog sources with individual sync, set-primary, and delete actions.
-- **Diagnostic Network Latency Ping**: Tests round-trip latency to remote servers before syncing.
+Network interception drops blocked hosts, and obvious ad-delivery paths on unknown third parties are filtered. Navigation, pop-up, and download policies are unit tested as pure functions. Certificate errors are not bypassed, and cleartext traffic is disabled.
 
-### 5. Unified Backup & Disaster Recovery
-- **Full App Backup**: Packages catalog sites, favorites, complete watch history (with original timestamps and progress), remote mirrors and all preferences into a single, versioned JSON document.
-- **Merge Restore**: Restoring merges into existing data (newest history entry wins per URL, mirrors deduplicated by URL) instead of wiping it.
+### Media sniffer
 
-### 6. Multi-Palette Cyberpunk & AMOLED Engine
-- **Cyber Dark**: High-contrast dark violet surfaces with neon cyan (`#00F0FF`) and hot pink (`#FF007F`) accents.
-- **Light Matrix**: Clean slate surfaces optimized for daylight environments.
-- **AMOLED Pitch Black**: Pure `#000000` true-black surfaces designed specifically for power conservation on modern OLED displays.
+Injected JavaScript observes dynamic video, source, and iframe elements plus XHR and Fetch requests. Native request inspection recognizes direct media files, HLS manifests, and DASH manifests. Detected streams are deduplicated per page and offered through a capture sheet with download, in-app play, external play, and copy actions.
 
----
+### Download manager
 
-## What's New in 2.5
+Downloads use HTTP Range resume, retry with back-off, a concurrency limit, Wi-Fi-only parking, and a foreground service. HLS playlists are assembled into media files with init segments, byte ranges, and AES-128 decryption where applicable. Live and DRM streams are rejected with a clear message. The queue is persisted immediately on state changes with a forced checkpoint during long transfers, and in-flight tasks return as resumable paused entries after process death.
 
-- **Shield engine rewrite**: downloadable filter lists (hashed, weekly refresh), precedence rules that protect the opened site, third-party ad-path blocking, in-page pop-under hardening, DOM cleaner for ad frames / anti-adblock walls / click-jacking layers, per-page blocked-host report with one-tap Allow, custom allow/block rules.
-- **Large catalogs**: O(N) import/dedupe, single-pass category aggregation, debounced search, sort modes (Favorites first / A→Z / Catalog order), background parsing for remote and pasted JSON. Verified with a 154-site, 20-category catalog on device with no dropped frames.
+### Catalog and backup
 
-- **Fixed**: hard-coded timestamps in backups and mirror sync info, history restore inverting order and losing timestamps, download records lost on restart, `clearAll` leaving transfers running, delete never removing files, settings (autoplay, JavaScript, hardware acceleration, download folder) not persisted, duplicate mirrors created on every sync, auto-sync and bundled import re-running every time the home screen appeared, pop-ups bypassing the shield through `window.open`, SSL errors being silently accepted, stream sheet dismissing on inner taps, `bbc.co.uk`-style domains collapsing to `co.uk`, naive percent-decoding, iOS-incompatible `System.currentTimeMillis()` in shared code, desktop storage being in-memory only, document-picker file names showing opaque ids, Android 13+ notifications never requested.
-- **New**: HLS downloader, CyberPlayer, external player hand-off, multi-stream capture sheet, Failed tab with retry, Wi-Fi-only parking + auto resume, concurrency limit enforcement, auto-retry, continue-watching rail with real progress, favorites filter, edit site (long-press), undo on delete, bookmark current page as a site, player "more" menu (copy / share / open in browser / rescan), history search and grouping, paste / pick-file import, theme-aware colors in light mode, persisted desktop storage.
+Catalogs load from bundled resources, remote URLs with normalization for GitHub, Google Drive, Dropbox, and Pastebin, or local files. Categories are derived from the catalog at runtime. A full backup packages sites, favorites, history, mirrors, and preferences into a versioned JSON document; restore merges rather than wipes.
 
-## Project Directory Topology
+### Themes
 
-```
-watchit/
-├── androidApp/                                  # Android Application Binary
-│   ├── res/                                     # Launcher icons, adaptive vector drawables, XML configs
-│   ├── src/                                     # Android Manifest & MainActivity entry point
-│   └── module.yaml                              # Amper / Kotlin Toolchain module descriptor
-├── desktopApp/                                  # JVM Desktop Application Target
-├── iosApp/                                      # iOS Xcode Target
-├── shared/                                      # Core Multiplatform Library
-│   ├── composeResources/                        # Bundled drawables, vectors, and files/sites.json
-│   ├── src/                                     # Common Kotlin Multiplatform Code (All Platforms)
-│   │   └── com/ayoubzulfiqar/watchit/
-│   │       ├── data/
-│   │       │   ├── catalog/DefaultCatalog.kt    # Default clean catalog baseline
-│   │       │   ├── local/PlatformStorage.kt     # Expect declarations for device file I/O
-│   │       │   ├── manager/AppBootstrap.kt      # One-time startup (shield rules, filter lists, bundled import, auto-sync)
-│   │       │   ├── shield/FilterListManager.kt  # Downloads, caches and compiles host filter lists
-│   │       │   ├── manager/CatalogSyncManager.kt# Remote sync coordinator
-│   │       │   ├── parser/SiteJsonParser.kt     # Resilient JSON deserializer
-│   │       │   ├── remote/HttpCatalogFetcher.kt # Ktor remote client & URL normalizer
-│   │       │   └── repository/                  # SiteRepository & HistoryRepository
-│   │       ├── domain/
-│   │       │   ├── download/                    # DownloadRepository (persisted), DownloadTask, MediaStreamInfo
-│   │       │   ├── download/hls/                # Dependency-free HLS playlist parser
-│   │       │   ├── model/SiteConfig.kt          # Immutable site domain entity
-│   │       │   ├── settings/AppSettings.kt      # Central reactive preferences engine
-│   │       │   └── shield/                      # DomainMatcher, HostBlocklist, ShieldFilterList, ShieldPolicy
-│   │       ├── player/                          # WebPlayerController, PlatformMediaHandler, CyberPlayerPage
-│   │       └── presentation/
-│   │           ├── components/                  # Cyberpunk UI widgets, dialogs, SiteCard, FloatingBar
-│   │           ├── screens/
-│   │           │   ├── downloads/               # DownloadsScreen & active task monitor
-│   │           │   ├── history/                 # HistoryScreen
-│   │           │   ├── home/                    # HomeScreen & LazyVerticalGrid catalog
-│   │           │   ├── player/                  # PlayerScreen & video player container
-│   │           │   └── settings/                # SettingsScreen & categorized settings hub
-│   │           └── theme/                       # CyberTheme, CyberIcons, WatchItTheme, ThemeManager
-│   ├── src@android/                             # Android Platform Implementations (Actual)
-│   │   └── com/ayoubzulfiqar/watchit/
-│   │       ├── data/local/PlatformStorage.kt    # Android Storage & ActivityResultContracts picker
-│   │       └── player/
-│   │           ├── FullscreenWebChromeClient.kt # Fullscreen, popup interception, JS dialogs, DRM
-│   │           ├── HlsDownloadEngine.kt         # Segment assembler with AES-128 decryption
-│   │           ├── PlatformDownloader.kt        # OkHttp engine: queue, Wi-Fi gating, retry, resume
-│   │           ├── PlatformWebPlayer.android.kt # Android WebView & JS bridge integration
-│   │           └── ShieldWebViewClient.kt       # Ad blocker & media sniffer client
-│   ├── src@jvm/                                 # Desktop JVM Platform Implementations
-│   ├── src@ios/                                 # iOS Platform Implementations
-│   └── test/                                    # Enterprise Unit & Subsystem Test Suite
-│       └── com/ayoubzulfiqar/watchit/
-│           ├── data/
-│           │   ├── parser/SiteJsonParserTest.kt # JSON array, minimal object, and round-trip tests
-│           │   └── remote/HttpCatalogFetcherTest.kt # URL normalization & remote resolution tests
-│           ├── domain/
-│           │   ├── download/DownloadRepositoryTest.kt # Queue, state transition, and byte tests
-│           │   ├── settings/AppSettingsTest.kt  # Backup/restore, mirror, and shield counter tests
-│           │   └── shield/DomainMatcherTest.kt  # Apex domain & whitelist tests
-├── LICENSE                                      # Proprietary Closed Source License Agreement
-├── README.md                                    # Enterprise Technical Documentation
-├── libs.versions.toml                           # Pinned dependency catalog
-└── project.yaml                                 # Multi-module Amper project definition
-```
+Cyber Dark, Light Matrix, and AMOLED Pitch Black palettes are exposed through a custom composition local and Material 3 color schemes.
 
----
-
-## Enterprise Development & Toolchain Guide
-
-The project utilizes the self-bootstrapping **Kotlin Toolchain** wrapper (`./kotlin` on Linux/macOS, `kotlin.bat` on Windows).
+## Getting started
 
 ### Prerequisites
-- **JDK 17 or higher** (OpenJDK / Temurin recommended)
-- **Android SDK** (API 34 / Build-Tools 34.0.0 installed automatically via toolchain)
-- **ADB** (Android Debug Bridge for device deployment)
 
-### Running Unit & Architecture Tests
-Execute the full test suite across JVM and Android target configurations:
-```bash
-./kotlin test
-```
-*Current test suite: **92 passing automated tests** covering JSON parsing (including malformed-entry recovery), URL normalization, HLS playlist parsing, filter-list parsing and hashed host matching, shield precedence / navigation / popup / download policy, large-catalog import performance, download queue state transitions, history restore ordering, formatters, domain extraction and backup/restore integrity.*
+- JDK 17 or newer
+- Android SDK with API 34 tooling
+- ADB for device deployment
 
-### Compiling Production & Debug Builds
-To build the Android Debug APK:
+The Kotlin Toolchain wrapper provisions Amper on first run and needs network access for that bootstrap.
+
+### Build and run
+
 ```bash
 ./kotlin build -m androidApp -p android
 ```
-The compiled APK will be generated at:
-`build/tasks/_androidApp_buildAndroidDebug/gradle-project-debug.apk`
 
-To build the R8-minified release APK (unsigned) and sign it:
-```bash
-./kotlin build -m androidApp -p android --variant=release
-BT=$ANDROID_HOME/build-tools/37.0.0
-$BT/zipalign -p -f 4 build/tasks/_androidApp_buildAndroidRelease/gradle-project-release-unsigned.apk WatchIt-release-aligned.apk
-$BT/apksigner sign --ks <your.keystore> --ks-key-alias <alias> --out WatchIt-release.apk WatchIt-release-aligned.apk
-```
-Amper can also sign automatically via `settings.android.signing` with a `keystore.properties` file. ProGuard/R8 keep rules live in `androidApp/proguard-rules.pro`.
+The debug APK is written to `build/tasks/_androidApp_buildAndroidDebug/gradle-project-debug.apk`.
 
-> **Note on "Load from path"**: on Android 10+ the file API can only read shared-storage files WatchIt created itself. For other files use **Pick JSON file from device** (Storage Access Framework) or a remote URL.
-
-### Deploying to Connected Android Hardware
-1. Connect target device via USB or Wi-Fi with USB debugging enabled.
-2. Install the compiled package:
 ```bash
 adb install -r build/tasks/_androidApp_buildAndroidDebug/gradle-project-debug.apk
-```
-3. Launch the application:
-```bash
 adb shell am start -n com.ayoubzulfiqar.watchit/.MainActivity
 ```
 
----
+Release builds are unsigned by default. `androidApp/module.yaml` does not declare signing, minification, or SDK levels, so R8 rules may not be applied. Configure those explicitly in the module settings before distributing a release.
 
-## Configuration & JSON Catalog Specification
+### Load from path
 
-WatchIt accepts site catalogs as standard JSON arrays or single objects. Default fields are automatically populated if omitted.
+On Android 10 and newer, direct path loading can only read shared-storage files WatchIt created itself. Use the Storage Access Framework picker or a remote URL for other files.
 
-### Catalog Schema
+## Configuration
+
+WatchIt accepts a JSON array or a single object. Missing fields receive defaults.
+
 ```json
 [
   {
     "id": "my_anime_portal",
     "name": "Anime Hub",
-    "url": "https://animex.one",
+    "url": "https://example.com",
     "category": "ANIME",
     "isAdBlockEnabled": true,
     "userAgentType": "MOBILE",
     "isCustom": true
-  },
-  {
-    "name": "Live Video Feed",
-    "url": "https://www.tiktok.com",
-    "category": "VIDEO_SOCIAL"
   }
 ]
 ```
 
-### Supported Categories
-Categories are free-form. `VIDEO_SOCIAL`, `ANIME`, `STREAMING`, `MATURE` and `CUSTOM` get curated labels; any other value (e.g. `"Korean Drama"`) becomes its own filter chip automatically. `ALL` is reserved for the "All Sites" filter.
+Supported optional fields include `hideSelectors`, `safeCdnDomains`, `customCss`, `customJs`, `userAgentType`, `logoUrl`, and `isFavorite`. Categories are free form. Known values such as `ANIME`, `VIDEO_SOCIAL`, `STREAMING`, `MATURE`, and `CUSTOM` get curated labels; other values become their own filter chip. `ALL` is reserved for the all-sites filter.
 
-### Optional Per-Site Fields
-`hideSelectors` (extra CSS selectors to hide), `safeCdnDomains` (hosts the shield must never block), `customCss`, `customJs` (run after every page load), `userAgentType` (`MOBILE` / `DESKTOP`), `isAdBlockEnabled`, `logoUrl`.
+## Project layout
 
----
+```text
+watchit/
+├── androidApp/          Android application module
+├── desktopApp/          JVM desktop preview module
+├── iosApp/              iOS Xcode preview module
+├── shared/              KMP library
+│   ├── composeResources/ Bundled images and sites.json
+│   ├── src/              Common code
+│   ├── src@android/      Android actuals: WebView, shield, downloader, HLS engine
+│   ├── src@jvm/          Desktop actuals
+│   ├── src@ios/          iOS actuals
+│   └── test/             Unit tests
+├── docs/                 Design and implementation notes
+├── CODE_OF_CONDUCT.md
+├── CONTRIBUTING.md
+├── SECURITY.md
+├── LICENSE
+└── libs.versions.toml
+```
 
-## Proprietary License & Terms
+## Testing
 
-Copyright (c) 2026 Ayoub Zulfiqar. All Rights Reserved.
+```bash
+./kotlin test
+```
 
-**PROPRIETARY & CLOSED SOURCE SOFTWARE.**  
-This software, including its source code, UI designs, documentation, and compiled binaries, is the private and confidential property of Ayoub Zulfiqar. Unauthorized copying, distribution, decompilation, modification, or commercial exploitation is strictly prohibited without explicit written permission from the copyright holder.
+The suite contains 100 test functions at the time of writing. No CI report is committed to this repository, so run the command before relying on the count. Automated coverage focuses on deterministic domain logic: JSON parsing, URL normalization, HLS parsing and byte ranges, shield policy, host blocklists, download queue state and persistence, repository behavior, history restore, settings, and formatters. WebView interception, byte transfer, AES decryption, and Compose screens require instrumentation tests that are not present yet.
 
-For complete terms, review the [LICENSE](./LICENSE) document.
+## Security and contributions
+
+Report vulnerabilities privately using GitHub Security Advisories. Do not open public issues for security problems. See [SECURITY.md](./SECURITY.md) for supported versions and response expectations.
+
+Contributions are governed by [CONTRIBUTING.md](./CONTRIBUTING.md) and [CODE_OF_CONDUCT.md](./CODE_OF_CONDUCT.md). This is proprietary software; external contributions require written agreement with the copyright holder.
+
+## License
+
+Copyright (c) 2026 Ayoub Zulfiqar. All rights reserved. This is proprietary, closed-source software. See [LICENSE](./LICENSE) for the complete terms.
