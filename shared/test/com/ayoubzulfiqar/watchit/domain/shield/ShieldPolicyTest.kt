@@ -122,4 +122,18 @@ class ShieldPolicyTest {
             ShieldFilterList.setUserRules(emptyList(), emptyList())
         }
     }
+
+    @Test
+    fun declaredCdnCannotExemptBlockedHost() {
+        ShieldFilterList.setUserRules(emptyList(), emptyList())
+        try {
+            val catalogSite = site.copy(safeCdnDomains = listOf("doubleclick.net", "cdn.animex.one"))
+            assertEquals(ShieldPolicy.HostClass.BLOCKED, ShieldPolicy.classify("doubleclick.net", catalogSite))
+            assertFalse(ShieldPolicy.allowResource("doubleclick.net", catalogSite, shieldEnabled = true))
+            assertEquals(ShieldPolicy.HostClass.TRUSTED, ShieldPolicy.classify("cdn.animex.one", catalogSite))
+            assertEquals(ShieldPolicy.HostClass.TRUSTED, ShieldPolicy.classify("animex.one", catalogSite))
+        } finally {
+            ShieldFilterList.setUserRules(emptyList(), emptyList())
+        }
+    }
 }
