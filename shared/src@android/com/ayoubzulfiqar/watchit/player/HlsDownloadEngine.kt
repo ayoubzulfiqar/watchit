@@ -60,7 +60,8 @@ object HlsDownloadEngine {
         if (playlist.hasUnsupportedEncryption) throw HlsException("This stream uses DRM / SAMPLE-AES encryption which cannot be saved.")
 
         val extension = if (playlist.isFragmentedMp4) "mp4" else "ts"
-        val baseName = task.fileName.substringBeforeLast('.').ifBlank { "stream" }
+        val rawBaseName = task.fileName.substringBeforeLast('.').ifBlank { "stream" }
+        val baseName = PlatformDownloader.sanitizeFileName(rawBaseName)
         val output = resolveOutputFile(directory, baseName, extension, task.localFilePath)
         onOutputDecided(output)
 
@@ -74,7 +75,11 @@ object HlsDownloadEngine {
         FileOutputStream(output, false).buffered(256 * 1024).use { out ->
             playlist.initSegmentUrl?.let { initUrl ->
                 currentCoroutineContext().ensureActive()
-                val bytes = fetchBytesWithRetry(client, initUrl, headers, null, null)
+                val bytes = fetchBytesWithRetry(
+                    client, initUrl, headers,
+                    playlist.initSegmentByteRangeLength,
+                    playlist.initSegmentByteRangeOffset
+                )
                 out.write(bytes)
                 written += bytes.size
             }
@@ -168,6 +173,16 @@ object HlsDownloadEngine {
             try {
                 client.newCall(buildRequest(url, headers, rangeLength, rangeOffset)).execute().use { response ->
                     if (response.isSuccessful) {
+                        if (rangeLength != null && rangeOffset != null) {
+                            if (response.code != 206) {
+                                throw HlsException("Byte range request returned HTTP ${response.code}, expected 206")
+                            }
+                            val bytes = response.body?.bytes() ?: ByteArray(0)
+                            if (bytes.size.toLong() != rangeLength) {
+                                throw HlsException("Byte range returned ${bytes.size} bytes, expected $rangeLength")
+                            }
+                            return bytes
+                        }
                         return response.body?.bytes() ?: ByteArray(0)
                     }
                     if (response.code in 400..499 && response.code != 429) {
