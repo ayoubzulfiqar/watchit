@@ -1,5 +1,6 @@
 package com.ayoubzulfiqar.watchit.data.repository
 
+import com.ayoubzulfiqar.watchit.data.local.PlatformStorage
 import com.ayoubzulfiqar.watchit.domain.model.SiteConfig
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -88,6 +89,42 @@ class SiteRepositoryPersistenceTest {
         SiteRepository.loadPersistedData()
         val reloaded = repository.getSiteById("test_fav_site")
         assertTrue(reloaded?.isFavorite == true)
+    }
+
+    @Test
+    fun testFavoriteSurvivesUrlKeyResyncWithNewId() {
+        repository.addCustomSite(
+            SiteConfig(id = "old_id", name = "Old Site", url = "https://example.com/watch")
+        )
+        repository.toggleFavorite("old_id")
+        assertTrue(repository.getSiteById("old_id")?.isFavorite == true)
+
+        val resynced = """
+            [{"id":"new_id","name":"New Site","url":"https://www.example.com/watch/"}]
+        """.trimIndent()
+        assertEquals(1, repository.importJson(resynced).getOrNull())
+
+        assertEquals(null, repository.getSiteById("old_id"))
+        val migrated = repository.getSiteById("new_id")
+        assertEquals("New Site", migrated?.name)
+        assertTrue(migrated?.isFavorite == true)
+    }
+
+    @Test
+    fun testNewInstanceKeepsInMemoryStateInsteadOfStaleDisk() {
+        repository.addCustomSite(
+            SiteConfig(id = "live_site", name = "Live Site", url = "https://live.example.com")
+        )
+        PlatformStorage.saveString(
+            "watchit_custom_sites_catalog",
+            """[{"id":"stale_site","name":"Stale Site","url":"https://stale.example.com"}]"""
+        )
+
+        val second = SiteRepository()
+        assertEquals("Live Site", second.getSiteById("live_site")?.name)
+        assertEquals(null, second.getSiteById("stale_site"))
+
+        repository.clearAllCustomSites()
     }
 
     @Test
