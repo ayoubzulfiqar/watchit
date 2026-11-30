@@ -46,6 +46,7 @@ import com.ayoubzulfiqar.watchit.presentation.screens.downloads.DownloadsView
 import com.ayoubzulfiqar.watchit.presentation.theme.CyberIcons
 import com.ayoubzulfiqar.watchit.presentation.theme.WatchItTheme
 import com.ayoubzulfiqar.watchit.presentation.util.Formatters
+import com.ayoubzulfiqar.watchit.presentation.util.UndoManager
 import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
@@ -155,13 +156,12 @@ data class PlayerScreen(
                 referer = currentUrl,
                 mimeType = stream.mimeType
             )
-            scope.launch {
-                val result = snackbarHostState.showSnackbar(
-                    message = "Download started: $fileName",
-                    actionLabel = "VIEW",
-                    duration = SnackbarDuration.Short
-                )
-                if (result == SnackbarResult.ActionPerformed) showDownloadsOverlay = true
+            UndoManager.show(
+                message = "Download started: $fileName",
+                actionLabel = "VIEW",
+                duration = SnackbarDuration.Short
+            ) {
+                showDownloadsOverlay = true
             }
         }
 
