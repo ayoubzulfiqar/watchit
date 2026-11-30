@@ -130,10 +130,18 @@ actual object PlatformStorage {
         return dir
     }
 
+    private fun safeAppFile(name: String): File? {
+        if (name.isBlank() || name != File(name).name) return null
+        val dir = appFileDir() ?: return null
+        val root = runCatching { dir.canonicalFile }.getOrNull() ?: return null
+        val file = runCatching { File(dir, name).canonicalFile }.getOrNull() ?: return null
+        return file.takeIf { it.startsWith(root) }
+    }
+
     actual fun writeAppFile(name: String, content: String): Boolean {
         val dir = appFileDir() ?: return false
+        val target = safeAppFile(name) ?: return false
         return try {
-            val target = File(dir, name)
             val tmp = File(dir, "$name.tmp")
             tmp.writeText(content)
             if (!tmp.renameTo(target)) {
@@ -147,9 +155,8 @@ actual object PlatformStorage {
     }
 
     actual fun readAppFile(name: String): String? {
-        val dir = appFileDir() ?: return null
+        val f = safeAppFile(name) ?: return null
         return try {
-            val f = File(dir, name)
             if (f.exists()) f.readText() else null
         } catch (_: Exception) {
             null
@@ -157,9 +164,8 @@ actual object PlatformStorage {
     }
 
     actual fun deleteAppFile(name: String): Boolean {
-        val dir = appFileDir() ?: return false
+        val f = safeAppFile(name) ?: return false
         return try {
-            val f = File(dir, name)
             !f.exists() || f.delete()
         } catch (_: Exception) {
             false
