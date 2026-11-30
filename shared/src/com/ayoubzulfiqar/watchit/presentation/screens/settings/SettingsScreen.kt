@@ -9,6 +9,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -79,15 +80,15 @@ class SettingsScreen : Screen {
         val downloadTasks by DownloadRepository.tasks.collectAsState()
 
         var selectedCategory by remember { mutableStateOf(SettingsCategory.ALL) }
-        var remoteUrlInput by remember { mutableStateOf(CatalogSyncManager.remoteUrl) }
-        var localPathInput by remember { mutableStateOf("") }
+        var remoteUrlInput by rememberSaveable { mutableStateOf(CatalogSyncManager.remoteUrl) }
+        var localPathInput by rememberSaveable { mutableStateOf("") }
         var latencyResult by remember { mutableStateOf<String?>(null) }
         var isPinging by remember { mutableStateOf(false) }
 
         var showJsonDialog by remember { mutableStateOf(false) }
         var showAddMirrorDialog by remember { mutableStateOf(false) }
         var showRestoreDialog by remember { mutableStateOf(false) }
-        var restoreInputText by remember { mutableStateOf("") }
+        var restoreInputText by rememberSaveable { mutableStateOf("") }
         var showClearConfirm by remember { mutableStateOf(false) }
         var showClearHistoryConfirm by remember { mutableStateOf(false) }
         var showClearDownloadsConfirm by remember { mutableStateOf(false) }
@@ -211,9 +212,9 @@ class SettingsScreen : Screen {
                                                 val res = AppSettings.testLatency(remoteUrlInput)
                                                 isPinging = false
                                                 latencyResult = if (res.isSuccess) {
-                                                    "⚡ ${res.getOrNull()}ms OK"
+                                                    "OK ${res.getOrNull()}ms"
                                                 } else {
-                                                    "❌ ${res.exceptionOrNull()?.message?.take(32)}"
+                                                    "Failed: ${res.exceptionOrNull()?.message?.take(32)}"
                                                 }
                                             }
                                         }
@@ -677,8 +678,8 @@ class SettingsScreen : Screen {
                             OptionSelector(
                                 label = "Default User-Agent Mode:",
                                 options = listOf(
-                                    UserAgentType.MOBILE to "📱 Mobile Chrome",
-                                    UserAgentType.DESKTOP to "💻 Desktop Chrome"
+                                    UserAgentType.MOBILE to "Mobile Chrome",
+                                    UserAgentType.DESKTOP to "Desktop Chrome"
                                 ),
                                 selected = AppSettings.defaultUserAgentMode,
                                 accent = theme.primary,
@@ -702,9 +703,9 @@ class SettingsScreen : Screen {
                             OptionSelector(
                                 label = "Theme Palette:",
                                 options = listOf(
-                                    ThemeMode.DARK to "🌙 Dark Neon",
-                                    ThemeMode.LIGHT to "☀️ Light Matrix",
-                                    ThemeMode.AMOLED to "🖤 AMOLED Black"
+                                    ThemeMode.DARK to "Dark Neon",
+                                    ThemeMode.LIGHT to "Light Matrix",
+                                    ThemeMode.AMOLED to "AMOLED Black"
                                 ),
                                 selected = ThemeManager.themeMode,
                                 accent = theme.primary,
