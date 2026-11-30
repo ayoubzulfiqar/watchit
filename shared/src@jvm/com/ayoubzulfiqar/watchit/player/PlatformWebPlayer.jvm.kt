@@ -86,7 +86,7 @@ actual fun PlatformWebPlayer(
             Text(site.name, color = theme.textPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
             Text(text = initialUrl, color = theme.textMuted, fontSize = 12.sp, textAlign = TextAlign.Center)
             Text(
-                text = "The embedded Chromium player is available on Android. On desktop, WatchIt opens sites in your default browser.",
+                text = "This experimental desktop build has no embedded player. WatchIt opens sites in your default browser.",
                 color = theme.textSecondary,
                 fontSize = 13.sp,
                 textAlign = TextAlign.Center
