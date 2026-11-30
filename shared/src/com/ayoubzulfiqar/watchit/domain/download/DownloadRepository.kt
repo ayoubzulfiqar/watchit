@@ -7,8 +7,11 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.serialization.encodeToString
@@ -26,6 +29,7 @@ object DownloadRepository {
     private const val KEY_TASKS = "watchit_download_tasks_v1"
     private const val MAX_PERSISTED_TASKS = 200
     private const val PERSIST_DEBOUNCE_MS = 400L
+    private const val MAX_PROGRESS_PERSIST_INTERVAL_MS = 5_000L
 
     /** Error reason used when a task is parked because "Wi-Fi only" is on and the network is metered. */
     const val WIFI_WAIT_REASON = "Waiting for Wi-Fi (Wi-Fi only mode is on)"
@@ -38,15 +42,19 @@ object DownloadRepository {
     private val _tasks = MutableStateFlow<List<DownloadTask>>(emptyList())
     val tasks: StateFlow<List<DownloadTask>> = _tasks.asStateFlow()
 
-    private val _activeCount = MutableStateFlow(0)
-    val activeCount: StateFlow<Int> = _activeCount.asStateFlow()
-
     private var nextTaskIdSuffix = 1000L
     private val idLock = Any()
 
     private val persistLock = Any()
     private var persistJob: Job? = null
     private val persistScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    @Volatile
+    private var lastPersistMillis = 0L
+
+    val activeCount: StateFlow<Int> = _tasks
+        .map { list -> list.count { it.status == DownloadStatus.QUEUED || it.status == DownloadStatus.DOWNLOADING } }
+        .stateIn(persistScope, SharingStarted.Eagerly, 0)
 
     // Download execution listener (registered by the platform engine)
     private var downloadEngineListener: DownloadEngineListener? = null
@@ -89,22 +97,32 @@ object DownloadRepository {
                 }
             }
             _tasks.value = restored
-            _activeCount.value = restored.count { !it.status.isTerminal }
         } catch (_: Exception) {
         }
     }
 
-    /** Writes the task list to disk immediately (normally the debounced path is used). */
+    /** Writes the task list to disk immediately. */
     fun persistNow() {
         try {
+            lastPersistMillis = PlatformStorage.currentTimeMillis()
             val snapshot = _tasks.value.takeLast(MAX_PERSISTED_TASKS)
             PlatformStorage.saveString(KEY_TASKS, json.encodeToString(snapshot))
         } catch (_: Exception) {
         }
     }
 
-    private fun schedulePersist() {
+    /**
+     * Progress updates are coalesced, but a forced checkpoint guarantees progress is saved even
+     * when callbacks arrive faster than the debounce window.
+     */
+    private fun schedulePersist(force: Boolean = false) {
         synchronized(persistLock) {
+            val now = PlatformStorage.currentTimeMillis()
+            if (force || now - lastPersistMillis >= MAX_PROGRESS_PERSIST_INTERVAL_MS) {
+                persistJob?.cancel()
+                persistNow()
+                return
+            }
             persistJob?.cancel()
             persistJob = persistScope.launch {
                 delay(PERSIST_DEBOUNCE_MS)
@@ -132,11 +150,9 @@ object DownloadRepository {
         )
 
         _tasks.update { current ->
-            val updated = current + newTask
-            _activeCount.value = updated.count { !it.status.isTerminal }
-            updated
+            (current + newTask).takeLast(MAX_PERSISTED_TASKS)
         }
-        schedulePersist()
+        schedulePersist(force = true)
 
         downloadEngineListener?.onTaskEnqueued(newTask)
         return newTask
@@ -175,7 +191,6 @@ object DownloadRepository {
 
             val newList = currentList.toMutableList()
             newList[taskIndex] = updatedTask
-            _activeCount.value = newList.count { !it.status.isTerminal }
             newList
         }
         // Progress is high-frequency; the debounce coalesces writes.
@@ -193,6 +208,7 @@ object DownloadRepository {
             if (taskIndex == -1) return@update currentList
 
             val existing = currentList[taskIndex]
+            if (existing.status.isTerminal && status != DownloadStatus.QUEUED) return@update currentList
             val completedTimestamp = if (status == DownloadStatus.COMPLETED) {
                 PlatformStorage.currentTimeMillis()
             } else {
@@ -209,10 +225,9 @@ object DownloadRepository {
 
             val newList = currentList.toMutableList()
             newList[taskIndex] = updatedTask
-            _activeCount.value = newList.count { !it.status.isTerminal }
             newList
         }
-        schedulePersist()
+        schedulePersist(force = true)
     }
 
     /** Lets the engine correct the file name / mime type once the real content is known (e.g. HLS -> .ts). */
@@ -228,7 +243,7 @@ object DownloadRepository {
             )
             newList
         }
-        schedulePersist()
+        schedulePersist(force = true)
     }
 
     fun pause(id: String) {
@@ -277,29 +292,26 @@ object DownloadRepository {
         }
         _tasks.update { current ->
             val newList = current.filter { it.id != id }
-            _activeCount.value = newList.count { !it.status.isTerminal }
             newList
         }
-        schedulePersist()
+        schedulePersist(force = true)
         downloadEngineListener?.onTaskDeleted(task, deleteFile)
     }
 
     fun clearCompleted() {
         _tasks.update { current ->
             val newList = current.filter { it.status != DownloadStatus.COMPLETED }
-            _activeCount.value = newList.count { !it.status.isTerminal }
             newList
         }
-        schedulePersist()
+        schedulePersist(force = true)
     }
 
     fun clearFailed() {
         _tasks.update { current ->
             val newList = current.filter { it.status != DownloadStatus.FAILED && it.status != DownloadStatus.CANCELLED }
-            _activeCount.value = newList.count { !it.status.isTerminal }
             newList
         }
-        schedulePersist()
+        schedulePersist(force = true)
     }
 
     /** Cancels every running transfer and empties the list. */
@@ -309,8 +321,7 @@ object DownloadRepository {
             downloadEngineListener?.onTaskCancelled(task.id)
         }
         _tasks.update { emptyList() }
-        _activeCount.value = 0
-        schedulePersist()
+        schedulePersist(force = true)
     }
 
     fun getTask(id: String): DownloadTask? {
