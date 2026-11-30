@@ -29,6 +29,8 @@ import com.ayoubzulfiqar.watchit.domain.download.MediaStreamInfo
 import com.ayoubzulfiqar.watchit.domain.model.SiteConfig
 import com.ayoubzulfiqar.watchit.domain.settings.AppSettings
 import com.ayoubzulfiqar.watchit.domain.shield.ShieldPolicy
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 
 private fun Context.findActivity(): Activity? {
     var ctx = this
@@ -56,9 +58,18 @@ class WatchItJsBridge(
     private val onSpaNavigated: () -> Unit = {},
     private val onMediaDetected: (MediaStreamInfo) -> Unit = {},
     private val onPlaybackProgress: (Float) -> Unit = {},
-    private val onShieldEvent: (ShieldEvent) -> Unit = {}
+    private val onShieldEvent: (ShieldEvent) -> Unit = {},
+    private val currentPageUrlRef: AtomicReference<String>,
+    private val base64DownloadAllowed: AtomicBoolean = AtomicBoolean(false)
 ) {
     private val mainHandler = Handler(Looper.getMainLooper())
+
+    private fun isConfiguredSitePage(): Boolean {
+        val page = currentPageUrlRef.get().takeIf { it.startsWith("http://") || it.startsWith("https://") } ?: return false
+        val pageDomain = SiteConfig.extractDomain(page)
+        val siteDomain = SiteConfig.extractDomain(site.url).ifBlank { SiteConfig.extractDomain(site.domain) }
+        return pageDomain.isNotBlank() && pageDomain == siteDomain
+    }
 
     /** Synchronous query used by the injected DOM cleaner (runs on the JS thread; lists are volatile). */
     @JavascriptInterface
@@ -81,6 +92,7 @@ class WatchItJsBridge(
 
     @JavascriptInterface
     fun onUrlChange(url: String, title: String) {
+        if (url.isNotBlank()) currentPageUrlRef.set(url)
         mainHandler.post {
             if (url.isNotBlank()) onUrlChanged(url)
             if (title.isNotBlank()) onTitleChanged(title)
@@ -90,6 +102,7 @@ class WatchItJsBridge(
 
     @JavascriptInterface
     fun onBase64Download(base64Data: String, fileName: String, mimeType: String) {
+        if (!base64DownloadAllowed.compareAndSet(true, false) && !isConfiguredSitePage()) return
         PlatformDownloader.downloadBase64(context, base64Data, fileName, mimeType)
     }
 
@@ -100,11 +113,14 @@ class WatchItJsBridge(
 
     @JavascriptInterface
     fun triggerDownload(url: String, fileName: String, referer: String?) {
+        if (!isConfiguredSitePage()) return
+        if (!url.startsWith("http://") && !url.startsWith("https://")) return
+        val safeReferer = currentPageUrlRef.get().takeIf { it.startsWith("http://") || it.startsWith("https://") } ?: site.url
         PlatformDownloader.downloadUrl(
             context = context,
             url = url,
             contentDisposition = if (fileName.isNotBlank()) "attachment; filename=\"$fileName\"" else null,
-            referer = referer
+            referer = safeReferer
         )
     }
 
@@ -158,6 +174,9 @@ actual fun PlatformWebPlayer(
     var chromeClientInstance by remember { mutableStateOf<FullscreenWebChromeClient?>(null) }
     var blockedCount by remember { mutableIntStateOf(0) }
     var isImmersive by remember { mutableStateOf(false) }
+    val base64DownloadAllowed = remember { AtomicBoolean(false) }
+    val currentPageUrlRef = remember(initialUrl) { AtomicReference(initialUrl) }
+    LaunchedEffect(initialUrl) { currentPageUrlRef.set(initialUrl) }
 
     // Pause media/timers when the app goes to the background unless background audio is enabled.
     DisposableEffect(lifecycleOwner, webViewInstance) {
@@ -313,7 +332,7 @@ actual fun PlatformWebPlayer(
                     setSupportMultipleWindows(true)
                     javaScriptCanOpenWindowsAutomatically = !AppSettings.isAggressivePopupBlocking
                     mediaPlaybackRequiresUserGesture = !AppSettings.autoPlayVideos
-                    mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+                    mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
                     cacheMode = WebSettings.LOAD_DEFAULT
                     useWideViewPort = true
                     loadWithOverviewMode = true
@@ -333,7 +352,9 @@ actual fun PlatformWebPlayer(
                     },
                     onMediaDetected = onMediaDetected,
                     onPlaybackProgress = onPlaybackProgress,
-                    onShieldEvent = onShieldEvent
+                    onShieldEvent = onShieldEvent,
+                    currentPageUrlRef = currentPageUrlRef,
+                    base64DownloadAllowed = base64DownloadAllowed
                 )
                 addJavascriptInterface(bridge, "WatchItBridge")
 
@@ -350,6 +371,7 @@ actual fun PlatformWebPlayer(
                         return@setDownloadListener
                     }
                     if (url.startsWith("blob:") || url.startsWith("data:")) {
+                        base64DownloadAllowed.set(true)
                         val guessedName = URLUtil.guessFileName(url, contentDisposition, mimetype)
                         val encodedUrl = url.replace("\\", "\\\\").replace("'", "\\'")
                         val encodedName = guessedName.replace("\\", "\\\\").replace("'", "\\'")
