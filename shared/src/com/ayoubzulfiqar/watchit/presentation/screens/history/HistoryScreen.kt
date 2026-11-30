@@ -8,12 +8,15 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -29,7 +32,7 @@ import com.ayoubzulfiqar.watchit.presentation.screens.player.PlayerScreen
 import com.ayoubzulfiqar.watchit.presentation.theme.CyberIcons
 import com.ayoubzulfiqar.watchit.presentation.theme.WatchItTheme
 import com.ayoubzulfiqar.watchit.presentation.util.Formatters
-import kotlinx.coroutines.launch
+import com.ayoubzulfiqar.watchit.presentation.util.UndoManager
 
 class HistoryScreen : Screen {
 
@@ -41,10 +44,8 @@ class HistoryScreen : Screen {
         val navigator = LocalNavigator.currentOrThrow
         val historyRepository = remember { HistoryRepository() }
         val historyList by historyRepository.historyFlow.collectAsState()
-        val scope = rememberCoroutineScope()
-        val snackbarHostState = remember { SnackbarHostState() }
         var showClearConfirm by remember { mutableStateOf(false) }
-        var query by remember { mutableStateOf("") }
+        var query by rememberSaveable { mutableStateOf("") }
         val theme = WatchItTheme.colors
 
         val filtered by remember(historyList, query) {
@@ -73,11 +74,12 @@ class HistoryScreen : Screen {
 
         fun delete(item: WatchHistory) {
             historyRepository.deleteHistory(item.id)
-            scope.launch {
-                val res = snackbarHostState.showSnackbar("Removed from history", actionLabel = "UNDO", duration = SnackbarDuration.Short)
-                if (res == SnackbarResult.ActionPerformed) {
-                    historyRepository.restoreAll(listOf(item))
-                }
+            UndoManager.show(
+                message = "Removed from history",
+                actionLabel = "UNDO",
+                duration = SnackbarDuration.Short
+            ) {
+                historyRepository.restoreAll(listOf(item))
             }
         }
 
@@ -108,7 +110,6 @@ class HistoryScreen : Screen {
                     colors = TopAppBarDefaults.topAppBarColors(containerColor = theme.background)
                 )
             },
-            snackbarHost = { SnackbarHost(snackbarHostState) },
             containerColor = theme.background,
             modifier = Modifier.navigationBarsPadding()
         ) { padding ->
@@ -165,6 +166,7 @@ class HistoryScreen : Screen {
                                 }
                             },
                             singleLine = true,
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                             colors = OutlinedTextFieldDefaults.colors(
                                 focusedBorderColor = theme.primary,
                                 unfocusedBorderColor = theme.border,
