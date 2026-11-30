@@ -22,13 +22,17 @@ object ShieldPolicy {
         NEUTRAL
     }
 
-    /** Classifies [host] relative to [site] with the precedence allowlist > site > block lists > safe infra. */
+    /**
+     * Precedence: user allowlist, then the opened site, then block lists, then declared CDNs,
+     * then known-safe infrastructure. A remote catalog cannot declare a blocked host as a CDN.
+     */
     fun classify(host: String, site: SiteConfig): HostClass {
         if (host.isBlank()) return HostClass.NEUTRAL
         val clean = DomainMatcher.normalizeDomain(host)
         if (ShieldFilterList.isAllowlisted(clean)) return HostClass.TRUSTED
-        if (DomainMatcher.isSiteOrDeclaredCdn(clean, site)) return HostClass.TRUSTED
+        if (DomainMatcher.isSiteHost(clean, site)) return HostClass.TRUSTED
         if (ShieldFilterList.isBlockedHost(clean)) return HostClass.BLOCKED
+        if (DomainMatcher.isDeclaredCdn(clean, site)) return HostClass.TRUSTED
         if (DomainMatcher.isHostAllowed(clean, site)) return HostClass.SAFE_INFRA
         return HostClass.NEUTRAL
     }
